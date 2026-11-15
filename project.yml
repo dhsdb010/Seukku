@@ -1,0 +1,90 @@
+name: Seukku
+options:
+  bundleIdPrefix: app.seukku
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    # Set your Apple team here (or in Xcode) before running on a device / TestFlight.
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+
+packages:
+  SeukkuKit:
+    path: Packages/SeukkuKit
+
+targets:
+  Seukku:
+    type: application
+    platform: iOS
+    sources:
+      - Seukku
+      - Shared
+    dependencies:
+      - package: SeukkuKit
+      - target: SeukkuWidgets
+    entitlements:
+      path: Seukku/Seukku.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.app.seukku
+    info:
+      path: Seukku/Info.plist
+      properties:
+        CFBundleDisplayName: Seukku
+        UILaunchScreen:
+          UIColorName: StudioBackground
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSSupportsLiveActivities: true
+        NSCameraUsageDescription: Seukku uses the camera for your Daily Snap so it can turn an object into a sticker.
+        NSPhotoLibraryUsageDescription: Pick a photo to place on your Lock Screen design or turn into a sticker.
+        NSCalendarsFullAccessUsageDescription: Seukku shows your next event on your Lock Screen widgets.
+        NSRemindersFullAccessUsageDescription: Seukku shows today's reminders as a to-do widget on your Lock Screen.
+        UIAppFonts:
+          - Gaegu-Bold.ttf
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.seukku.Seukku
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+
+  SeukkuWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - SeukkuWidgets
+      - Shared
+    dependencies:
+      - package: SeukkuKit
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    entitlements:
+      path: SeukkuWidgets/SeukkuWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.app.seukku
+    info:
+      path: SeukkuWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Seukku Widgets
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.seukku.Seukku.Widgets
+
+schemes:
+  Seukku:
+    build:
+      targets:
+        Seukku: all
+    run:
+      config: Debug

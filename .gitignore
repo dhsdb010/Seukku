@@ -1,0 +1,16 @@
+# Xcode (project is generated from project.yml — run `xcodegen`)
+*.xcodeproj
+*.xcworkspace
+!Packages/**/*.xcworkspace
+xcuserdata/
+DerivedData/
+build/
+.build/
+.swiftpm/
+*.xcresult
+
+# macOS
+.DS_Store
+
+# Claude agent coordination (local)
+.claude/locks/
