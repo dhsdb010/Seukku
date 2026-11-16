@@ -1,0 +1,158 @@
+# Focus timer: research, honest scope and samples
+
+**Figma:** page "v0.6 Focus timer". Samples A, B, C and C2 are set screens, with a StandBy, night and timer-only row below; F is the blocked-app shield. (D Tuner and E StandBy were removed on 2026-11-16.)
+**Rules:** `MTA_DESIGN_GUIDE.md` §11 (Dieter Rams test and the knob haptics rule).
+
+## 1. The job (Rams #2)
+
+Help someone focus for a short block (15–60 min).
+1. Turn a knob to set the time.
+2. Start.
+3. The phone becomes a calm desk clock, and the distracting apps they chose are paused until the time is up.
+
+## 2. What iOS honestly allows (Rams #6)
+
+| Want | Possible? | How |
+|---|---|---|
+| Timer visible while locked | ✅ | **Live Activity** on the Lock Screen and Dynamic Island. |
+| "StandBy mode" | ✅ *when the phone is charging on its side and locked* | The Live Activity shows in StandBy, and tapping it fills the screen with its Lock Screen layout. **An app can't turn StandBy on by itself.** |
+| Desk-clock screen inside the app | ✅ | Landscape full-screen face with the screen kept awake (`isIdleTimerDisabled`) while the app is open. |
+| Block distracting apps | ✅ *apps the user picks* | Screen Time API (iOS 16+). Individual `FamilyControls` authorization → the user picks apps in `FamilyActivityPicker` → `ManagedSettingsStore.shield` for the session (a `DeviceActivity` schedule ends it on time, even if Seukku is closed). We design a custom **shield** (F) with two buttons. |
+| "Lock the whole phone" | ❌ | No public API can stop someone using their phone. Calls, Settings and anything not picked stay usable, and the shield can be ended early. Copy must say **"blocks the apps you choose"**, never "locks your phone". |
+| Knob with haptics | ✅ | SwiftUI `.sensoryFeedback(.selection, trigger: minute)` for ticks, `.impact(weight: .medium)` every 5 minutes, and a rigid stop at the limits (Core Haptics for the end stop). |
+
+**Limits to design around:**
+- A shield set can't list more than 50 app tokens; use categories for anything larger.
+- Seukku itself can't be shielded.
+- If the user revokes Screen Time access while the app is in the background, the app isn't told. Check access again on every launch.
+
+## 3. Design research (references)
+
+- **Visual timer with a shrinking red disc** (classic classroom and ADHD tool). Remaining time is a shape you read at a glance, with no maths. The red is chosen to be visible, and turning the dial works as a small "commit" ritual. Most effectiveness claims come from the maker, so we use it for **legibility**, not as a medical promise. → Sample **A**.
+- **Square analog alarm clocks** (Rams-era Braun). A coloured square body, a recessed round face, thin hands, one accent. → Sample **B**.
+- **Segment / VFD desk clocks.** Big green numerals on black are calm at night and work for StandBy. → Sample **C**, and the StandBy alt face.
+- **Smart-home hub tiles.** A clock on one side, big status tiles on the other: a good layout for landscape StandBy. → the StandBy row (§9).
+
+All samples copy *behaviour and proportion*, never a brand's logo or exact product (Rams #7, rulebook §11).
+
+## 4. The samples
+
+| | Name | Set screen | Strength | Risk |
+|---|---|---|---|---|
+| **A** | **Disc** | White dial with 60 ticks, a red disc for the minutes set, a cream knob in the centre with a pointer | Most self-explanatory (Rams #4). Reads from across a desk. | Familiar look; needs our own type and ticks to feel like Seukku |
+| B | Square clock | Orange square body, recessed face, white "minutes left" hand, dark sector | Warm, object-like, good as a widget | Two ideas at once (hands and sector); less precise |
+| C | Segment | Black device with green 7-segment "25:00", big orange knob on a 270° scale | Best at night / in StandBy; the knob is huge and easy to turn | The digits say "clock", not "time left" |
+
+Every set screen shares the same bottom: 15 / 25 / 45 / 60 presets (one column each), a "Block apps" row (shows the picked apps and has a toggle) and a New Blue "Start focus" button.
+
+**Recommendation:**
+- **Ship A** for the set screen and the running face.
+- Use **C's segment face** as the dark StandBy / night option.
+- Drop B. It's charming but makes you read two things at once (Rams #10).
+
+## 5. Flow
+
+1. Home or Studio → **Focus** → set the knob or tap a preset → (first time only) pick the apps to block → **Start**.
+2. Start does three things:
+   - Starts the Live Activity.
+   - Applies the shield through a `DeviceActivity` schedule (start = now, end = now + minutes).
+   - Shows the landscape StandBy face (§9) if the phone is turned on its side.
+3. When the user opens a blocked app, they see shield **F**, "Focusing · Instagram is paused for 18 more minutes", with **Back to focus** or **End focus early** (asks once more).
+4. At the end: a success haptic, the shield lifts, and a small **focus stamp** sticker drops into the Sticker Book. A streak of sessions counts toward Goals.
+5. Ending early shows no guilt copy (rulebook N0). It says "Stopped at 12 min. Nice start."
+
+## 6. Knob spec (rulebook §11.1)
+
+| Setting | Value |
+|---|---|
+| Range and step | 1–60 min (Pro: 120), 1-minute steps |
+| Turn | One full turn = 60 min |
+| Haptics | Selection tick each minute, medium impact every 5, rigid stop at the ends |
+| Drag | The knob follows the finger angle around its centre. There's no momentum past the end stop. |
+| Accessibility | VoiceOver adjustable action ±1 min (swipe up/down) and ±5 with the rotor. Dynamic Type for the big number. |
+
+## Sources
+
+- [Time Timer: how it helps students with ADHD](https://www.timetimer.com/blogs/news/how-time-timer-helps-students-with-adhd)
+- [Time Timer: timers as lifelines for adults with ADHD](https://www.timetimer.com/blogs/news/timers-as-lifelines-how-adults-with-adhd-use-them-to-thrive-at-work-and-home)
+- [Time Timer review (Neurospicy Nom Noms)](https://neurospicynomnoms.beehiiv.com/p/time-timer-review)
+- [WWDC22: What's new in Screen Time API](https://developer.apple.com/videos/play/wwdc2022/110336/)
+- [Forum: ManagedSettingsStore 50-token limit](https://developer.apple.com/forums/thread/733361)
+- [Forum: an app can't shield itself](https://developer.apple.com/forums/thread/783310)
+- [Forum: revocation isn't observable in background](https://developer.apple.com/forums/thread/820796)
+- [HIG: Live Activities (StandBy minimal presentation)](https://developer.apple.com/design/human-interface-guidelines/live-activities)
+- [ActivityKit: displaying live data (StandBy expands to full screen)](https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities)
+- [WWDC23: Bring widgets to new places (StandBy)](https://developer.apple.com/videos/play/wwdc2023/10194)
+- [SwiftUI SensoryFeedback](https://developer.apple.com/documentation/swiftui/sensoryfeedback)
+- [Use Your Loaf: SwiftUI sensory feedback](https://useyourloaf.com/blog/swiftui-sensory-feedback/)
+
+## 7. Dial construction grid (sample A)
+
+Figma frame: "A-grid · Dial construction" (shown at 2×). Preview: `previews/v0.6-focus-A-dial-grid.png`.
+
+All values are radii from one centre: x = 201, y = 332 on the 402-wide screen.
+
+| Ring | Radius | Notes |
+|---|---|---|
+| Face | 181 | 362 wide. It's the screen's one hero object, so it may reach 20 pt from the edge, always centred. |
+| Ticks | 173 → 161 (major), 173 → 167 (minor) | 60 ticks, 6° apart. |
+| Number centres | 145 | 13 pt Medium, every 5 min. |
+| Number clear line | 134 | Nothing red crosses it. |
+| Red disc | 129 | About 5 pt short of the nearest number box. |
+| Lip | 59 → 0 (6°), 13 × 4, 7 pt fillet | Left edge on the 59 radial, 4 deep (r129 → r125), then a 7 pt sweep into the straight 0 edge. |
+| Knob | 39 | 78 wide, same centre. |
+
+**Rules:**
+- The disc runs clockwise from the 0 radial.
+- Only the disc and the knob pointer move; ticks and numbers are fixed.
+
+## 8. Updates: sample B face and sample C2 control panels
+
+**B · Square clock face.** We tried a seconds sub-dial at 6 o'clock and an hour window at 3, then **reverted on 2026-11-15: too much for a focus timer** (Rams #10). B keeps one white minutes-left hand over the dark sector, a thin seconds hand and the FOCUS label.
+
+**C2 · Segment + control panels** (frame "C2 · Segment + control panels"). It keeps C's green segment display and adds two hardware-style panels in light grey:
+
+| Control | Where | What it does |
+|---|---|---|
+| **Mode slide** | Panel 1, left | 3 detents: **BRIGHT · TIME · COLOR**. It picks what the knob changes. A medium haptic at each detent. |
+| **0 → 1 knob** | Panel 1, right | 270° travel from 0 to 1. TIME: 0 → 60 min (1 tick per min, firmer every 5). BRIGHT: display 0 → 100%. COLOR: the segment colour moves through green, white, orange and red (MTA palette); it snaps to each one with a firm tick. |
+| **MIN +1** | Panel 2 | Adds 1 minute. Hold to repeat. |
+| **HOUR +1** | Panel 2 | Adds 1 hour, up to 2 h. Hold to repeat. |
+
+**Rams check (#10):** C2 has the most parts. The mode slide makes the knob do three jobs instead of adding three knobs. If testing shows people never touch BRIGHT or COLOR, drop the slide and keep C.
+
+## 9. StandBy views for every style
+
+There's one landscape view (874 × 402, black) per style, in the row "… — StandBy" below the dial grid. Preview: `previews/v0.6-focus-standby-all.png`.
+
+| Style | StandBy layout |
+|---|---|
+| **A · Disc** | Dark dial with the red disc on the left; "18:42 left · ends 10:07" and two tiles (apps blocked, sessions today) on the right. |
+| **B · Square clock** | The orange square clock is the only colour on the left; the same time and tiles on the right. |
+| **C · Segment** | The whole screen is the display: green 7-segment "18:42", with a small FOCUS label and an info line. |
+| **C2 · Segment night** | Same layout, dimmed to 30% and red, set with C2's mode slide + knob (BRIGHT, COLOR). iOS also tints StandBy red at night. |
+
+All of these are the Live Activity's Lock Screen layout, which StandBy scales to full screen when the phone charges on its side.
+
+
+## 10. Night mode StandBy (red only)
+
+Two night faces in their own row below the StandBy views, inspired by red night-mode watch faces (behaviour and proportion only; no brand faces copied). Preview: `previews/v0.6-focus-standby-night.png`.
+
+| Frame | Layout |
+|---|---|
+| **N1 · Night dial** | Left: a bezel dial (240 fine ticks, numbers every 5 min) with a thick red arc for the time left (0 → 18:42) and one hand to its end. Right: "18:42" (Inter Bold 88), "left · ends 10:07", two gauges (apps paused, sessions today) and a dotted 9:42 → 10:07 track with a dot at now. |
+| **N2 · Night edge** | 125 ticks run around the screen edge, one per 12 s of the 25-min session. They start at 12 o'clock and go clockwise, and each tick dims as its time passes. The centre holds "18:42", a gauge in each top corner, and the same dotted track. |
+
+**Rules:**
+- One colour: MTA red (`#FF0000`) on black. Dim parts are the same red at 16–45% opacity; there is no white or second colour, so the face stays dark-adapted.
+- Fonts are unchanged: Inter Bold for the numbers, Inter Semi Bold/Medium for labels.
+- Use these when StandBy switches to its night tint, or when C2's COLOR is set to red.
+
+## 11. Timer-only screens (running, not StandBy)
+
+A portrait screen per style that shows only the timer: no title, presets, Block apps row or Start button. Only the status bar stays. Frames "A · Timer only", "B · Timer only" and "C · Timer only" sit in the row at y = 3100. Preview: `previews/v0.6-focus-timer-only.png`.
+
+- The timer object is copied unchanged from its set screen (same fonts, sizes and colours) and centred on the screen: x = 201, y = 437.
+- A: the 362 dial with the red disc and knob. B: the orange square clock (342). C: the segment display (342 × 200).
+- C2 has no separate timer-only screen. With its control panels removed it's the same as C.

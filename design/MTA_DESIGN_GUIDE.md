@@ -224,7 +224,40 @@ Unchanged: `GridNavBar` behavior (centered title, controls on the margins), flus
 
 ---
 
-## 11. Review checklist
+## 11. Dieter Rams' ten principles (design test)
+
+Added on 2026-11-15. MTA tells us *how things look*. Rams' ten principles of good design tell us *whether a design should exist at all*. Every new feature passes this test before it reaches Figma, starting with the Focus timer (`FOCUS_TIMER.md`). Below, each principle gets one line in our own words, plus what it means in Seukku.
+
+| # | Principle | In our words | In Seukku |
+|---|---|---|---|
+| 1 | **Innovative** | New technology is a chance, never the goal. | Use iOS where it truly helps: Live Activity in StandBy, Screen Time shields, on-device cutout. No gimmicks. |
+| 2 | **Useful** | It must work, and feel good to use. | Every screen has one job. The Focus timer sets, runs and ends a session. Nothing else. |
+| 3 | **Aesthetic** | We live with daily things, so their beauty matters, and it comes from careful execution. | Grid, centre line and type scale are checked on every frame (§2, §3, §12). |
+| 4 | **Understandable** | The product explains itself. | A dial that shows time as a shrinking shape. The knob position *is* the setting. No tutorial needed. |
+| 5 | **Unobtrusive** | Tools are neutral, so the user's own expression shows. | The chrome stays plain (off-white, black, one accent). Colour and play live in the user's stickers. |
+| 6 | **Honest** | Never promise more than it does. | Say "blocks the apps you choose", not "locks your phone". Say "made on your phone" only when it's true. |
+| 7 | **Long-lasting** | Avoid trends, so it never looks dated. | Geometry, Helvetica-style type and real-object metaphors (dials, knobs, segments). No glassy fads. |
+| 8 | **Thorough** | Nothing arbitrary; accuracy is respect. | Every size sits on the grid and type scale. Every state is designed: set, running, paused, done, blocked. |
+| 9 | **Environmentally friendly** | Save resources, avoid visual pollution. | Dark StandBy faces, low-frequency updates, at most 2 notifications a day, no infinite feeds. |
+| 10 | **As little design as possible** | Less, but better. | Take one more thing off before shipping. One accent per screen, one primary action. |
+
+**How to use it:**
+- **Before designing:** write one sentence for #2 (what job does this screen do?) and one for #6 (what can it honestly do on iOS?).
+- **Reviewing:** if an element serves none of #2, #4 or #8, delete it (#10).
+- **Physical metaphors are allowed** when they make the product talk (#4): dials, knobs, segment displays and stickers. Copy how they behave, never a brand's logo or exact product.
+
+### 11.1 Haptics (the knob rule)
+
+- One light **selection tick per minute** as the knob turns.
+- A firmer **impact at every 5 minutes**.
+- A **rigid stop** at 0 and at 60 (or 120).
+- A **success pattern** on Start.
+- Haptics follow the system setting and can be turned off in Settings.
+- Never more than one tick per 30 ms while spinning fast.
+
+---
+
+## 12. Review checklist
 
 - [ ] The Figma frame has the 4-column 30 / 15 grid, and left edges sit at 30 / 119.25 / 208.5 / 297.75.
 - [ ] Only Helvetica Neue (or the Inter stand-in) in the UI. At most 3 styles plus one Display Large number.
@@ -235,3 +268,4 @@ Unchanged: `GridNavBar` behavior (centered title, controls on the margins), flus
 - [ ] Stickers and templates keep their playful palette; the chrome stays transit-plain.
 - [ ] Stickers sit on the sticker rule grid (§8.1): text centred, white edges with rounded joins.
 - [ ] Holo matches one of the H2–H4 standards: one zone only (rim, glitter edge or film), and the print stays readable (§8.2).
+- [ ] Passes the Rams test (§11): one job (#2), honest about what iOS allows (#6), nothing arbitrary (#8), one more thing removed (#10).
