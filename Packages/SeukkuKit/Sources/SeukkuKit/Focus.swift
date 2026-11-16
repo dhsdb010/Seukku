@@ -1,8 +1,22 @@
 import Foundation
 
-/// Which face the focus timer uses (design/FOCUS_TIMER.md). Phase 1 ships the disc (A).
+/// Which face the focus timer uses (design/FOCUS_TIMER.md): A disc, B square clock, C segment.
 public enum FocusStyle: String, Codable, CaseIterable, Sendable {
     case disc, square, segment
+
+    public var displayName: String {
+        switch self {
+        case .disc: "Disc"
+        case .square: "Clock"
+        case .segment: "Segment"
+        }
+    }
+
+    /// The face the user picked last. Kept in the App Group so the Lock Screen widget starts the same face.
+    public static let defaultsKey = "focusStyle"
+    public static var preferred: FocusStyle {
+        UserDefaults(suiteName: SharedStore.appGroupID)?.string(forKey: defaultsKey).flatMap(FocusStyle.init(rawValue:)) ?? .disc
+    }
 }
 
 /// One focus block. Written to the App Group so the app, the widget button and the
@@ -75,6 +89,23 @@ public enum FocusDial {
         if previous >= 45 && m <= 15 { return range.upperBound }
         if previous <= 15 && m >= 45 { return range.lowerBound }
         return clamp(m)
+    }
+
+    /// Sample C's knob turns 270°: 0 at 7:30 (−135° from 12), 30 at 12, 60 at 4:30 (+135°).
+    public static let sweep: Double = 270
+
+    /// Minutes for a drag angle on the 270° knob. The gap at the bottom keeps the nearest end,
+    /// so the knob never jumps from 60 to 0 across it.
+    public static func minutes(forSweepAngle angle: Double, previous: Int) -> Int {
+        let a = angle > 180 ? angle - 360 : angle            // −180…180, 0 = 12 o'clock
+        let half = sweep / 2
+        if a > half || a < -half { return previous >= 30 ? range.upperBound : range.lowerBound }
+        return clamp(Int(((a + half) / sweep * 60).rounded()))
+    }
+
+    /// Where the knob's dot points for a minute value, in degrees clockwise from 12 (−135…135).
+    public static func sweepAngle(forMinutes minutes: Int) -> Double {
+        Double(clamp(minutes)) / 60 * sweep - sweep / 2
     }
 
     /// The haptic a minute change should give: a firmer tick every 5 minutes, a rigid stop at the ends.

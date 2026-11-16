@@ -54,6 +54,18 @@ import Testing
         #expect(FocusDial.minutes(forAngle: 0, previous: 2) == 1)
     }
 
+    @Test func sweepKnobCovers270Degrees() {
+        #expect(FocusDial.minutes(forSweepAngle: 0, previous: 20) == 30)            // 12 o'clock
+        #expect(FocusDial.minutes(forSweepAngle: 360 - 135, previous: 5) == 1)      // 0 end, clamped to 1
+        #expect(FocusDial.minutes(forSweepAngle: 135, previous: 50) == 60)
+        #expect(FocusDial.minutes(forSweepAngle: 45, previous: 30) == 40)
+        // The dead gap at the bottom holds the nearest end.
+        #expect(FocusDial.minutes(forSweepAngle: 180, previous: 58) == 60)
+        #expect(FocusDial.minutes(forSweepAngle: 180, previous: 3) == 1)
+        #expect(FocusDial.sweepAngle(forMinutes: 30) == 0)
+        #expect(FocusDial.sweepAngle(forMinutes: 60) == 135)
+    }
+
     @Test func hapticTicks() {
         #expect(FocusDial.tick(from: 24, to: 24) == .none)
         #expect(FocusDial.tick(from: 23, to: 24) == .minute)

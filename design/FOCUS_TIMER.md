@@ -177,8 +177,32 @@ Connected to the app through the same pieces the countdown uses:
 - A real turn (more than 6 pt) is needed, so a tap can't change the time; a tap still shows the controls.
 - When the finger lifts, the new end time is saved, and the "Focus done" alert and the Live Activity are updated.
 
+**Faces B and C** (added 2026-11-16): the set screen has a Disc / Clock / Segment picker (chips under the title).
+- The picked face is remembered in the App Group, and the Lock Screen widget starts with it too.
+- **B · Clock:** the orange square body. A white hand and a darker sector show the minutes left, and a thin hand sweeps the seconds. You turn it around the face.
+- **C · Segment:** the green 7-segment display, with the orange knob on a 270° scale (0 at lower left, 30 at the top, 60 at lower right).
+- All three faces use the same knob rules (`KnobControl` in `FocusFaces.swift`), so the haptics and the "turn to change the time" behaviour match.
+
 **Not in Phase 1:**
 - Blocking apps (Screen Time); this needs Apple's Family Controls entitlement.
-- Styles B and C as running faces.
 - The in-app landscape face (the app is portrait-only, so StandBy comes from the Live Activity).
 - The grip lip on the dial.
+
+## 13. Flows in Figma: user flow, wireflow, UI flow
+
+These are on the "v0.6 Focus timer" page, below the timer-only row.
+
+| Frame | What it shows | Preview |
+|---|---|---|
+| **FF1 · Focus user flow** | Five lanes (A start in the app, B start from the Lock Screen, C while it runs, D finish, E block apps in Phase 2) as steps and decisions. Black boxes happen outside the app. | `previews/v0.6-focus-FF1-user-flow.png` |
+| **FF2 · Focus wireflow** | Low-fi grey wireframes in three rows (start → stamp, while it runs, outside the app), with the action on each arrow. | `previews/v0.6-focus-FF2-wireflow.png` |
+| **FF3 · Focus UI flow** | The hi-fi screens end to end in four rows (pick a face, start and run, end early, finish and stamp). | `previews/v0.6-focus-FF3-ui-flow.png` |
+
+FF3 also adds the hi-fi frames that were missing:
+- The Lock Screen banner.
+- The tap controls and the confirm sheet.
+- Stopped.
+- The "Focus done" alert.
+- Done with the focus stamp.
+
+Its set screens show the face picker, matching the app.

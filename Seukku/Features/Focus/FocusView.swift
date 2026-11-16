@@ -1,13 +1,15 @@
 import SwiftUI
 import SeukkuKit
 
-/// Focus timer, sample A "Disc" (Figma page "v0.6 Focus timer").
-/// Set screen → timer-only screen while it runs → done screen with the focus stamp.
+/// Focus timer (Figma page "v0.6 Focus timer"): pick a face (A disc, B square clock, C segment),
+/// set the time, then a timer-only screen while it runs, then the done screen with the focus stamp.
 /// App blocking (Screen Time) is Phase 2 and not shown here.
 struct FocusView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
+    @AppStorage(FocusStyle.defaultsKey, store: UserDefaults(suiteName: SharedStore.appGroupID))
+    private var style: FocusStyle = .disc
     @State private var minutes = 25
     @State private var showDone = false
 
@@ -50,24 +52,19 @@ struct FocusView: View {
                 NavIconButton(systemImage: "xmark", label: "Close") { dismiss() }
             }
 
-            DiscDial(fraction: Double(minutes) / 60, minutes: $minutes)
-                .padding(.horizontal, 20 - Grid.margin)
-                .frame(maxWidth: .infinity)
-                .padding(.top, Theme.Space.s16)
-
-            HStack(alignment: .lastTextBaseline) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("\(minutes)").font(.focusNumber(88)).tracking(-0.88).monospacedDigit()
-                        .foregroundStyle(FocusPalette.ink)
-                        .contentTransition(.numericText())
-                    Text("MIN").swissLabel()
+            HStack(spacing: Theme.Space.s8) {
+                ForEach(FocusStyle.allCases, id: \.self) { s in
+                    ChipView(title: s.displayName, isSelected: s == style) { style = s }
                 }
-                Spacer(minLength: Theme.Space.s16)
-                Text("Turn the knob. One tick per minute, a firmer one every 5.")
-                    .font(.footnote).foregroundStyle(Theme.inkMuted)
-                    .frame(maxWidth: 170, alignment: .leading)
             }
-            .padding(.top, Theme.Space.s16)
+
+            face
+                .frame(maxWidth: .infinity)
+                .padding(.top, Theme.Space.s12)
+
+            Spacer(minLength: Theme.Space.s8)
+
+            readout
 
             HStack(spacing: Grid.gutter) {
                 ForEach(FocusDial.presets, id: \.self) { preset in
@@ -77,21 +74,70 @@ struct FocusView: View {
             }
             .padding(.top, Theme.Space.s8)
 
-            Spacer(minLength: Theme.Space.s16)
-
             PrimaryButton(title: "Start focus", fill: Theme.snapBlue) {
-                Task { await model.startFocus(minutes: minutes) }
+                Task { await model.startFocus(minutes: minutes, style: style) }
             }
             .sensoryFeedback(.success, trigger: model.focus?.id)
+            .padding(.top, Theme.Space.s16)
             .padding(.bottom, Theme.Space.s8)
         }
         .padding(.horizontal, Grid.margin)
+    }
+
+    @ViewBuilder private var face: some View {
+        switch style {
+        case .disc:
+            DiscDial(fraction: Double(minutes) / 60)
+                .focusKnob($minutes)
+                .padding(.horizontal, 20 - Grid.margin)
+        case .square:
+            SquareClockFace(fraction: Double(minutes) / 60, seconds: nil)
+                .focusKnob($minutes)
+                .frame(maxWidth: 342)
+        case .segment:
+            VStack(spacing: Theme.Space.s16) {
+                SegmentDevice(text: String(format: "%02d:00", minutes))
+                SweepKnob(minutes: minutes)
+                    .focusKnob($minutes, mapping: .sweep)
+                    .frame(width: 220, height: 220)
+            }
+        }
+    }
+
+    /// The number and hint under the face. C's display already shows the time, so it only gets the hint.
+    @ViewBuilder private var readout: some View {
+        switch style {
+        case .disc:
+            HStack(alignment: .lastTextBaseline) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("\(minutes)").font(.focusNumber(88)).tracking(-0.88).monospacedDigit()
+                        .foregroundStyle(FocusPalette.ink).contentTransition(.numericText())
+                    Text("MIN").swissLabel()
+                }
+                Spacer(minLength: Theme.Space.s16)
+                hint("Turn the knob. One tick per minute, a firmer one every 5.").frame(maxWidth: 170, alignment: .leading)
+            }
+        case .square:
+            VStack(alignment: .leading, spacing: 0) {
+                Text(String(format: "%d:00", minutes)).font(.focusNumber(88)).tracking(-0.88).monospacedDigit()
+                    .foregroundStyle(FocusPalette.ink).contentTransition(.numericText())
+                hint("Long hand = minutes left. Turn it around the face, with a tick each minute.")
+            }
+        case .segment:
+            hint("Turn the knob to set. One tick per minute, a firmer one every 5.")
+                .frame(maxWidth: .infinity, alignment: .center)
+        }
+    }
+
+    private func hint(_ text: String) -> some View {
+        Text(text).font(.footnote).foregroundStyle(Theme.inkMuted)
     }
 }
 
 // MARK: - Timer only (running)
 
-/// Only the timer, centred (Figma "A · Timer only"). Tap once to show "End focus early".
+/// Only the timer, centred (Figma "A/B/C · Timer only"). Turning the knob sets a new time left;
+/// a tap shows "End focus early".
 struct FocusRunningView: View {
     @Environment(AppModel.self) private var model
     var session: FocusSession
@@ -107,18 +153,20 @@ struct FocusRunningView: View {
         Binding(get: { turning ?? session.remainingMinutes(at: now) }, set: { turning = $0 })
     }
 
+    private var fraction: Double { turning.map { Double($0) / 60 } ?? session.dialFraction(at: now) }
+
+    private func commit() {
+        guard let minutes = turning else { return }
+        Task {
+            await model.setFocusRemaining(minutes: minutes)
+            turning = nil
+        }
+    }
+
     var body: some View {
         ZStack {
             FocusPalette.face.ignoresSafeArea()
-            DiscDial(fraction: turning.map { Double($0) / 60 } ?? session.dialFraction(at: now),
-                     minutes: knob, dragThreshold: 6) {
-                guard let minutes = turning else { return }
-                Task {
-                    await model.setFocusRemaining(minutes: minutes)
-                    turning = nil
-                }
-            }
-            .padding(.horizontal, 20)
+            runningFace
 
             if showsControls {
                 VStack(spacing: Theme.Space.s8) {
@@ -135,7 +183,6 @@ struct FocusRunningView: View {
         .contentShape(Rectangle())
         .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { showsControls.toggle() } }
         .toolbar(.hidden, for: .navigationBar)
-        .statusBarHidden(false)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .confirmationDialog("End this focus now?", isPresented: $confirmEnd, titleVisibility: .visible) {
@@ -143,6 +190,34 @@ struct FocusRunningView: View {
             Button("Keep going", role: .cancel) {}
         }
     }
+
+    @ViewBuilder private var runningFace: some View {
+        switch session.style {
+        case .disc:
+            DiscDial(fraction: fraction)
+                .focusKnob(knob, dragThreshold: 6, onCommit: commit)
+                .padding(.horizontal, 20)
+        case .square:
+            let secs = session.remaining(at: now).truncatingRemainder(dividingBy: 60) / 60
+            SquareClockFace(fraction: fraction, seconds: turning == nil ? secs : nil)
+                .focusKnob(knob, dragThreshold: 6, onCommit: commit)
+                .padding(.horizontal, 30)
+        case .segment:
+            VStack(spacing: Theme.Space.s24) {
+                SegmentDevice(text: turning.map { String(format: "%02d:00", $0) }
+                              ?? FocusSession.clockText(session.remaining(at: now)).leftPadded())
+                SweepKnob(minutes: knob.wrappedValue)
+                    .focusKnob(knob, mapping: .sweep, dragThreshold: 6, onCommit: commit)
+                    .frame(width: 200, height: 200)
+            }
+            .padding(.horizontal, 30)
+        }
+    }
+}
+
+private extension String {
+    /// "8:05" → "08:05", so the segment display always shows four digits.
+    func leftPadded() -> String { count == 4 ? "0" + self : self }
 }
 
 // MARK: - Done
@@ -175,149 +250,5 @@ struct FocusDoneView: View {
         }
         .padding(.horizontal, Grid.margin)
         .sensoryFeedback(.success, trigger: session.isRewarded)
-    }
-}
-
-// MARK: - Disc dial (sample A)
-
-/// The disc dial, built on the A-grid (design/FOCUS_TIMER.md §7). All radii are fractions of the 362 face.
-/// Pass a `minutes` binding to make it a knob; pass nil for the running, read-only face.
-struct DiscDial: View {
-    var fraction: Double
-    var minutes: Binding<Int>?
-    /// 0 on the set screen (a touch sets the time). The running screen needs a real turn, so a tap
-    /// can't change the time by accident; taps there show the controls instead.
-    var dragThreshold: CGFloat = 0
-    /// Called when the finger lifts (and after a VoiceOver adjust), so the caller can save the new time.
-    var onCommit: (() -> Void)? = nil
-
-    @State private var isTurning = false
-
-    private static let face: CGFloat = 181
-
-    var body: some View {
-        GeometryReader { geo in
-            let side = min(geo.size.width, geo.size.height)
-            let k = side / (2 * Self.face)
-            let c = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
-            ZStack {
-                Circle().fill(.white).frame(width: side, height: side)
-                    .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
-
-                ForEach(0..<60, id: \.self) { i in
-                    let major = i % 5 == 0
-                    Capsule()
-                        .fill(FocusPalette.ink)
-                        .frame(width: major ? 2 : 1, height: (major ? 12 : 6) * k)
-                        .offset(y: -(major ? 167 : 170) * k)
-                        .rotationEffect(.degrees(Double(i) * 6))
-                }
-
-                ForEach(Array(stride(from: 0, to: 60, by: 5)), id: \.self) { m in
-                    let a = Double(m) * 6 * .pi / 180
-                    Text("\(m)").font(.system(size: 13 * k, weight: .medium)).foregroundStyle(FocusPalette.ink)
-                        .position(x: c.x + 145 * k * sin(a), y: c.y - 145 * k * cos(a))
-                }
-
-                DiscSector(fraction: fraction).fill(FocusPalette.red)
-                    .frame(width: 258 * k, height: 258 * k)
-                    .animation(.easeOut(duration: 0.15), value: fraction)
-
-                knob(k: k)
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-            .contentShape(Circle())
-            .gesture(dragGesture(center: c))
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .modifier(KnobHaptics(minutes: minutes?.wrappedValue ?? 0, isActive: isTurning || dragThreshold == 0))
-        .accessibilityElement(children: .ignore)
-        .modifier(AdjustableIfKnob(minutes: minutes, onCommit: onCommit))
-    }
-
-    private func knob(k: CGFloat) -> some View {
-        ZStack {
-            Circle().fill(Color(hex: "E9E4DA"))
-                .overlay(Circle().stroke(.black.opacity(0.08), lineWidth: 1))
-                .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
-            Capsule().fill(FocusPalette.ink).frame(width: 3 * k, height: 22 * k).offset(y: -22 * k)
-                .rotationEffect(.degrees(fraction * 360))
-        }
-        .frame(width: 78 * k, height: 78 * k)
-    }
-
-    private func dragGesture(center: CGPoint) -> some Gesture {
-        DragGesture(minimumDistance: dragThreshold)
-            .onChanged { value in
-                guard let minutes else { return }
-                let dx = value.location.x - center.x, dy = value.location.y - center.y
-                guard dx * dx + dy * dy > 16 * 16 else { return }   // the very centre has no stable angle
-                isTurning = true
-                let angle = FocusDial.angle(dx: dx, dy: dy)
-                minutes.wrappedValue = FocusDial.minutes(forAngle: angle, previous: minutes.wrappedValue)
-            }
-            .onEnded { _ in
-                guard isTurning else { return }
-                isTurning = false
-                onCommit?()
-            }
-    }
-}
-
-/// The red disc: a sector from 12 o'clock, clockwise.
-struct DiscSector: Shape {
-    var fraction: Double
-    var animatableData: Double { get { fraction } set { fraction = newValue } }
-
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        let c = CGPoint(x: rect.midX, y: rect.midY)
-        guard fraction > 0 else { return p }
-        p.move(to: c)
-        p.addArc(center: c, radius: rect.width / 2, startAngle: .degrees(-90),
-                 endAngle: .degrees(-90 + min(1, fraction) * 360), clockwise: false)
-        p.closeSubpath()
-        return p
-    }
-}
-
-/// Rulebook §11.1: a tick each minute, firmer every 5, a rigid stop at the ends.
-private struct KnobHaptics: ViewModifier {
-    var minutes: Int
-    /// Off while the timer just runs down by itself: haptics only answer the user's hand.
-    var isActive: Bool
-    func body(content: Content) -> some View {
-        content.sensoryFeedback(trigger: minutes) { old, new -> SensoryFeedback? in
-            guard isActive else { return nil }
-            switch FocusDial.tick(from: old, to: new) {
-            case .none: return nil
-            case .minute: return .selection
-            case .fiveMinute: return .impact(weight: .medium)
-            case .endStop: return .impact(flexibility: .rigid, intensity: 1)
-            }
-        }
-    }
-}
-
-/// VoiceOver: swipe up/down changes the time by 1 minute.
-private struct AdjustableIfKnob: ViewModifier {
-    var minutes: Binding<Int>?
-    var onCommit: (() -> Void)?
-    func body(content: Content) -> some View {
-        if let minutes {
-            content
-                .accessibilityLabel("Focus time")
-                .accessibilityValue("\(minutes.wrappedValue) minutes")
-                .accessibilityAdjustableAction { direction in
-                    switch direction {
-                    case .increment: minutes.wrappedValue = FocusDial.clamp(minutes.wrappedValue + 1)
-                    case .decrement: minutes.wrappedValue = FocusDial.clamp(minutes.wrappedValue - 1)
-                    @unknown default: break
-                    }
-                    onCommit?()
-                }
-        } else {
-            content
-        }
     }
 }

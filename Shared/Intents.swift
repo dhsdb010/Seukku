@@ -70,7 +70,7 @@ struct StartFocusIntent: LiveActivityIntent {
     init(minutes: Int) { self.minutes = minutes }
 
     func perform() async throws -> some IntentResult {
-        await FocusController.start(minutes: minutes)
+        await FocusController.start(minutes: minutes, style: .preferred)
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }

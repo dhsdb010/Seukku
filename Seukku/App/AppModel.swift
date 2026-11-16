@@ -116,8 +116,8 @@ final class AppModel {
     /// Re-reads the session: it may have been started or ended from the Lock Screen.
     func refreshFocus() { focus = store.loadFocus() }
 
-    func startFocus(minutes: Int) async {
-        focus = await FocusController.start(minutes: minutes)
+    func startFocus(minutes: Int, style: FocusStyle = .disc) async {
+        focus = await FocusController.start(minutes: minutes, style: style)
         WidgetCenter.shared.reloadAllTimelines()
     }
 
