@@ -36,7 +36,7 @@ struct SeukkuApp: App {
 /// Which screen to open. `-screen <name>` launch argument jumps straight to one
 /// (used to compare each screen against its Figma frame in the Simulator).
 enum Route: String, Hashable, CaseIterable {
-    case home, studio, templates, countdown, camera, cutout, stickerBook, sync, focus, friends, show
+    case home, studio, templates, countdown, camera, cutout, stickerBook, sync, focus, friends, show, closeFriends
 }
 
 struct RootView: View {
@@ -52,6 +52,8 @@ struct RootView: View {
     @State private var path: [Route] = []
     @State private var cover: Cover?
     @State private var syncOpen = false
+    /// An invite link that was just opened (seukku://invite?c=…&n=…).
+    @State private var invite: FriendCard?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -70,6 +72,7 @@ struct RootView: View {
                 case .stickerBook: StickerBookView(openCamera: { cover = .snap(startAtCutout: false) })
                 case .friends: FriendsShowsView()
                 case .show: ShowComposerView()
+                case .closeFriends: CloseFriendsView()
                 default: EmptyView()
                 }
             }
@@ -85,12 +88,17 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: $syncOpen) { SyncOnboardingView() }
+        .sheet(item: $invite) { card in
+            FriendAddedView(card: card, via: .link) { invite = nil }
+                .background(Theme.studioBackground.ignoresSafeArea())
+        }
         .onAppear(perform: applyLaunchRoute)
         .onOpenURL { url in
             // seukku://snap from the Daily Snap notification / widgets
             if url.host == "snap" { cover = .snap(startAtCutout: false) }
             if url.host == "studio" { cover = .studio(showTemplates: false) }
             if url.host == "focus" { cover = .focus }
+            if let card = InviteLink.card(from: url) { invite = card }
         }
     }
 
@@ -109,6 +117,7 @@ struct RootView: View {
         case .focus: cover = .focus
         case .friends: path = [.friends]
         case .show: path = [.friends, .show]
+        case .closeFriends: path = [.friends, .closeFriends]
         }
     }
 }

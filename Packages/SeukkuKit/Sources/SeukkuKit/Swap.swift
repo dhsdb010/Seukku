@@ -29,6 +29,8 @@ public enum SwapMessage: Codable, Sendable {
     case gift(StickerGift)
     /// The receiver got it; the giver can show "Given".
     case thanks(UUID)
+    /// Adding each other as close friends, face to face.
+    case card(FriendCard)
 
     public func encoded() throws -> Data { try JSONEncoder().encode(self) }
     public static func decode(_ data: Data) throws -> SwapMessage { try JSONDecoder().decode(SwapMessage.self, from: data) }

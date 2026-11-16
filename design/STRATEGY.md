@@ -117,7 +117,15 @@ Previews: `previews/v0.7-make-editing-zone.png`, `previews/v0.7-show-page.png`, 
   - **Touch:** the distance comes from Nearby Interaction (UWB, iPhone 11 or later). A touch is three readings in a row of 12 cm or less. Phones without UWB get a "Give to …" button.
   - **Tested between two Simulators:** a gift was sent and received. The UWB touch itself needs two real iPhones.
 
+- **Close friends with invite links:**
+  - **Identity:** each phone gets a 6-character friend code and a name.
+  - **Joining:** "Share invite link" sends `seukku://invite?c=CODE&n=Name`. "Show my QR" shows the same link as a QR code, which the iPhone Camera opens. "Or hold your iPhones together" swaps friend cards face to face.
+  - **Opening a link:** it adds the friend and offers "Send them your link" so they can add you back.
+  - **Rules:** up to 20 friends, remove or block, and blocked people can't be re-added. Invite rewards show progress (3 → holo pack, 10 → a year of Seukku+).
+  - **Tested in the Simulator:** opening a link, the friend list and the QR code. Adding friends face to face wasn't tried.
+
 **Still to build:**
+- Invite links use the `seukku://` scheme, which only opens when Seukku is installed. A web link (Universal Link) needs a domain.
 - Shows and gifts only travel phone to phone for now. A real friend graph (CloudKit shared zones and invite links) is next.
 - An App Clip for the QR fallback.
 

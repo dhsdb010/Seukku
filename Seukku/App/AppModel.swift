@@ -36,8 +36,9 @@ final class AppModel {
     var focus: FocusSession?
     /// Shows of your Lock Screen and your close friends' (newest first).
     var shows: [ShowPost] = []
-    /// Close friends. Empty until friend sharing (Swap) is built; `-sampleFriends` fills it for design review.
-    var closeFriends: [String] = []
+    /// Close friends, added by invite link, QR or holding iPhones together. `-sampleFriends` fills it for design review.
+    var friendList = FriendList()
+    var closeFriends: [Friend] { friendList.friends }
 
     private let store = SharedStore.shared
     /// When the app last wrote the snapshot; widget edits newer than this are pulled back in.
@@ -64,8 +65,11 @@ final class AppModel {
         lastSynced = cal.date(bySettingHour: 8, minute: 2, second: 0, of: .now)
         focus = store.loadFocus()
         shows = store.loadShows()
+        friendList = store.loadFriends()
         if ProcessInfo.processInfo.arguments.contains("-sampleFriends") {
-            closeFriends = ["Mina", "Jun", "Sora", "Haeun"]
+            for (code, name) in [("MNA222", "Mina"), ("JUNJUN", "Jun"), ("SQRA77", "Sora"), ("HAEUN8", "Haeun")] {
+                friendList.add(FriendCard(code: code, name: name), myCode: "", via: .link)
+            }
             shows = ShowFeed.sorted(shows + Self.sampleShows())
         }
     }
@@ -192,14 +196,36 @@ final class AppModel {
         return renderer.uiImage
     }
 
-    /// A short code to give friends until invite links are built.
+    /// Your friend code: made once, kept on this phone.
     var inviteCode: String {
         let key = "inviteCode"
-        if let code = UserDefaults.standard.string(forKey: key) { return code }
-        let letters = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-        let code = String((0..<6).map { _ in letters.randomElement()! })
+        if let code = UserDefaults.standard.string(forKey: key), FriendCard.isValidCode(code) { return code }
+        let code = FriendCard.newCode()
         UserDefaults.standard.set(code, forKey: key)
         return code
+    }
+
+    // MARK: Close friends
+
+    /// The name friends see (set in Friends → Swaps or Close friends).
+    var myName: String { UserDefaults.standard.string(forKey: "swapName") ?? "" }
+    var myCard: FriendCard { FriendCard(code: inviteCode, name: myName) }
+
+    @discardableResult
+    func addFriend(_ card: FriendCard, via: Friend.Via) -> FriendList.AddResult {
+        let result = friendList.add(card, myCode: inviteCode, via: via)
+        try? store.saveFriends(friendList)
+        return result
+    }
+
+    func removeFriend(_ code: String) {
+        friendList.remove(code)
+        try? store.saveFriends(friendList)
+    }
+
+    func blockFriend(_ code: String) {
+        friendList.block(code)
+        try? store.saveFriends(friendList)
     }
 
     static func sampleShows(now: Date = .now) -> [ShowPost] {

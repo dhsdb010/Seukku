@@ -20,6 +20,12 @@ struct FriendsShowsView: View {
         VStack(spacing: 0) {
             GridNavBar(title: "Friends") {
                 NavIconButton(systemImage: "chevron.left", label: "Back") { dismiss() }
+            } trailing: {
+                NavigationLink(value: Route.closeFriends) {
+                    Image(systemName: "person.badge.plus").font(.system(size: 20)).foregroundStyle(Theme.ink)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Close friends")
             }
             Picker("Section", selection: $tab) {
                 Text("Shows").tag(0)
@@ -73,10 +79,10 @@ struct FriendsShowsView: View {
     private var inviteCard: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s8) {
             Text("No close friends yet").font(.headline).foregroundStyle(Theme.ink)
-            Text("Shows are only for people you invite. Send a friend your code, and you'll see each other's Lock Screens here.")
+            Text("Shows are only for people you invite. Send a friend your link, and you'll see each other's Lock Screens here.")
                 .font(.footnote).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
-            ShareLink(item: "Join my close friends on Seukku. My code: \(model.inviteCode)") {
-                Label("Invite a friend · \(model.inviteCode)", systemImage: "person.badge.plus")
+            NavigationLink(value: Route.closeFriends) {
+                Label("Invite close friends", systemImage: "person.badge.plus")
                     .font(.subheadline.weight(.semibold))
             }
             .padding(.top, 4)

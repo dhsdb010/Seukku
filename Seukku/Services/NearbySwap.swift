@@ -17,6 +17,8 @@ final class NearbySwap: NSObject {
     enum Role: Equatable {
         case giving(StickerGift)
         case receiving
+        /// Adding each other as close friends: both phones send their friend card.
+        case befriending(FriendCard)
     }
 
     enum Phase: Equatable {
@@ -25,6 +27,7 @@ final class NearbySwap: NSObject {
         case found(String)
         case sent(String)
         case received(StickerGift)
+        case befriended(FriendCard)
         case failed(String)
     }
 
@@ -48,6 +51,7 @@ final class NearbySwap: NSObject {
         stop()
         self.role = role
         detector.reset()
+        sentCard = false
         distance = nil
         // A fresh peer each time, so a stale connection never carries over.
         let peer = MCPeerID(displayName: String(name.prefix(40)).isEmpty ? "A friend" : String(name.prefix(40)))
@@ -78,9 +82,15 @@ final class NearbySwap: NSObject {
 
     /// The fallback for phones that can't measure distance: send as soon as the friend is found.
     func giveNow() {
-        guard case .giving(let gift) = role, let session, let friendPeer else { return }
-        send(.gift(gift), to: friendPeer, in: session)
+        guard let session, let friendPeer else { return }
+        switch role {
+        case .giving(let gift): send(.gift(gift), to: friendPeer, in: session)
+        case .befriending(let card): sentCard = true; send(.card(card), to: friendPeer, in: session)
+        case .receiving: break
+        }
     }
+
+    @ObservationIgnored private var sentCard = false
 
     // MARK: Internals
 
@@ -124,12 +134,18 @@ final class NearbySwap: NSObject {
         case .thanks:
             phase = .sent(peer.displayName)
             ni?.invalidate()
+        case .card(let card):
+            guard case .befriending(let mine) = role else { return }
+            // Both people opened "Add nearby", so send mine back if I haven't yet.
+            if !sentCard, let session { sentCard = true; send(.card(mine), to: peer, in: session) }
+            phase = .befriended(card)
         }
     }
 
     fileprivate func measured(_ metres: Float?) {
         distance = metres
-        guard detector.update(distance: metres), case .giving = role else { return }
+        guard detector.update(distance: metres) else { return }
+        if case .receiving = role { return }
         giveNow()   // the tops touched
     }
 }

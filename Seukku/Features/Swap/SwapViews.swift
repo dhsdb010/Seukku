@@ -119,11 +119,13 @@ struct HoldNearView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            GridNavBar(title: isGiving ? "Give a copy" : "Receive a sticker", tint: .white) {
+            GridNavBar(title: isBefriending ? "Add a close friend" : (isGiving ? "Give a copy" : "Receive a sticker"), tint: .white) {
                 NavIconButton(systemImage: "xmark", label: "Close", tint: .white) { swap.stop(); dismiss() }
             }
             if case .received(let gift) = swap.phase {
                 ReceivedView(gift: gift) { swap.stop(); dismiss() }
+            } else if case .befriended(let card) = swap.phase {
+                FriendAddedView(card: card, via: .nearby) { swap.stop(); dismiss() }
             } else {
                 PhonesTopToTop(closeness: closeness, done: isDone)
                     .frame(height: 280)
@@ -137,11 +139,13 @@ struct HoldNearView: View {
                 .padding(.horizontal, Grid.margin)
                 .padding(.top, Theme.Space.s24)
                 Spacer()
-                if case .found(let name) = swap.phase, isGiving, !swap.supportsDistance {
-                    PrimaryButton(title: "Give to \(name)", fill: newBlue) { swap.giveNow() }
+                if case .found(let name) = swap.phase, isGiving || isBefriending, !swap.supportsDistance {
+                    PrimaryButton(title: isBefriending ? "Add \(name)" : "Give to \(name)", fill: newBlue) { swap.giveNow() }
                         .padding(.horizontal, Grid.margin)
                 }
-                Text("Both of you open Seukku: one gives from a sticker, the other taps Receive in Friends → Swaps. Works over Wi-Fi and Bluetooth; nothing goes through the internet.")
+                Text(isBefriending
+                     ? "Both of you open Seukku → Close friends → Add nearby. Works over Wi-Fi and Bluetooth; nothing goes through the internet."
+                     : "Both of you open Seukku: one gives from a sticker, the other taps Receive in Friends → Swaps. Works over Wi-Fi and Bluetooth; nothing goes through the internet.")
                     .font(.footnote).foregroundStyle(.white.opacity(0.55)).multilineTextAlignment(.center)
                     .padding(.horizontal, Grid.margin).padding(.vertical, Theme.Space.s16)
             }
@@ -155,6 +159,7 @@ struct HoldNearView: View {
     }
 
     private var isGiving: Bool { if case .giving = role { true } else { false } }
+    private var isBefriending: Bool { if case .befriending = role { true } else { false } }
     private var isDone: Bool { if case .sent = swap.phase { true } else { false } }
     private var foundName: String? { if case .found(let n) = swap.phase { n } else { nil } }
 
@@ -170,10 +175,12 @@ struct HoldNearView: View {
         switch swap.phase {
         case .idle, .searching: return "Looking for a friend nearby…"
         case .found(let name):
-            return isGiving ? (swap.supportsDistance ? "Bring the tops of your iPhones together" : "\(name)'s iPhone is here")
-                            : "Hold your iPhone near \(name)'s"
+            if isGiving || isBefriending {
+                return swap.supportsDistance ? "Bring the tops of your iPhones together" : "\(name)'s iPhone is here"
+            }
+            return "Hold your iPhone near \(name)'s"
         case .sent(let name): return "Given to \(name) ✓"
-        case .received: return ""
+        case .received, .befriended: return ""
         case .failed: return "Couldn't look nearby"
         }
     }
@@ -186,6 +193,7 @@ struct HoldNearView: View {
         case .failed(let message): return message
         case .sent: return "They got a copy. Yours stays in your Sticker Book."
         default:
+            if isBefriending { return "Ask your friend to open Close friends → Add nearby." }
             return isGiving ? "Ask your friend to open Seukku → Friends → Swaps → Receive."
                             : "Ask your friend to open a sticker and tap Give to a friend."
         }
