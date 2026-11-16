@@ -7,9 +7,12 @@ The fonts below are locked. Don't swap a family, change a style or weight, or re
 | Role | Figma (MCP can't load SF Pro / Helvetica Neue) | Where |
 |---|---|---|
 | UI chrome, labels, body | Inter (Regular, Medium, Semi Bold, Bold) | All screens |
+| Numbers: timers, countdowns, stats | Inter Bold, −1% tracking, MTA scale (88 display / 48 / 30 / 24) | N2–N4, goal stats |
 | Sticker display / hero words | Archivo Black (Regular), Archivo Bold | Sticker styles, goal titles |
-| Hand-drawn content (timers, D-day stats, notification heroes) | Gaegu (Bold) | N2–N4, goal stats |
+| Hand-drawn content | Gaegu (Bold) | Sticker handwriting only (word stickers, captions) |
 | Lock Screen clock | Nunito (Black) | Lock Screen frames |
+
+- 2026-11-15: at the user's request, notification timers and stats moved from Gaegu to Inter Bold. Don't use Gaegu for numbers in UI.
 
 - Gaegu stays the hand-drawn font. The in-house Seukku Hand font (`design/fonts/`) does not replace it unless the user asks.
 - The design rulebook is `design/MTA_DESIGN_GUIDE.md`. `design/SWISS_DESIGN_GUIDE.md` is background only.
