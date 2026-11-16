@@ -1,9 +1,10 @@
 import Combine
+import PhotosUI
 import SwiftUI
 import SeukkuKit
 
-/// 06 Quick Camera → 07 Sticker Cutout.
-/// The camera is a system picker for now; in the Simulator (no camera) the shutter uses a sample object.
+/// 06 Quick Camera (E1 Capture: Camera / Photos) → E2 Edit zone → 07 Sticker result.
+/// The camera is a system picker for now; in the Simulator (no camera) the shutter uses a sample photo.
 struct SnapFlowView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -20,11 +21,15 @@ struct SnapFlowView: View {
     @State private var photo: UIImage?
     @State private var cutoutKind: StickerCutout.Kind?
     @State private var subjectCount = 0
+    @State private var source: StickerSource?
+    @State private var tab: CaptureTab = .camera
+    @State private var photoItem: PhotosPickerItem?
     @State private var errorText: String?
     @State private var secondsLeft = 5 * 60
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    enum Step { case camera, processing, cutout }
+    enum Step { case camera, processing, edit, cutout }
+    enum CaptureTab: String, CaseIterable { case camera = "Camera", photos = "Photos" }
 
     private var prompt: String { SnapScheduler.prompt(for: .now) }
 
@@ -32,6 +37,17 @@ struct SnapFlowView: View {
         Group {
             switch step {
             case .camera, .processing: camera
+            case .edit:
+                if let photo, let source {
+                    StickerEditorView(photo: photo, source: source, onBack: { step = .camera }) { image, kind, count in
+                        cutout = image
+                        cutoutKind = kind
+                        subjectCount = count
+                        step = .cutout
+                    }
+                } else {
+                    camera
+                }
             case .cutout: result
             }
         }
@@ -39,6 +55,17 @@ struct SnapFlowView: View {
         .sheet(isPresented: $showPicker) {
             CameraPicker { image in Task { await makeSticker(from: image) } }
                 .ignoresSafeArea()
+        }
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
+                    await makeSticker(from: image)
+                } else {
+                    errorText = "Couldn't open that photo. Try another one."
+                }
+                photoItem = nil
+            }
         }
     }
 
@@ -65,14 +92,37 @@ struct SnapFlowView: View {
                 .padding(.horizontal, Grid.margin)
                 .padding(.top, Theme.Space.s8)
 
-                viewfinder
+                captureTabs
                     .frame(maxWidth: .infinity)
-                    .frame(maxHeight: 520)
-                    .clipped()
-                    .padding(.top, Theme.Space.s16)
-                    .overlay { if step == .processing { ProgressView("Cutting it out…").tint(.white).foregroundStyle(.white) } }
+                    .padding(.top, Theme.Space.s12)
 
-                Text(errorText ?? "Center one object. Seukku cuts it out on your phone.")
+                Group {
+                    if tab == .camera {
+                        viewfinder
+                    } else {
+                        // The system picker as a sheet: the inline style dismissed this whole cover on selection.
+                        PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
+                            VStack(spacing: Theme.Space.s12) {
+                                Image(systemName: "photo.on.rectangle.angled").font(.system(size: 40, weight: .light))
+                                Text("Choose a photo").font(.headline)
+                                Text("Seukku only sees the photo you pick.").font(.footnote).foregroundStyle(.white.opacity(0.6))
+                            }
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(RoundedRectangle(cornerRadius: 20).fill(.white.opacity(0.08)))
+                            .padding(.horizontal, Grid.margin)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(maxHeight: 480)
+                .clipped()
+                .padding(.top, Theme.Space.s12)
+                .overlay { if step == .processing { ProgressView("Cutting it out…").tint(.white).foregroundStyle(.white)
+                    .padding(12).background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 12)) } }
+
+                Text(errorText ?? "One object, plain background. You can fix the edges on the next screen.")
                     .font(.footnote).foregroundStyle(.white.opacity(0.75))
                     .padding(.horizontal, Grid.margin)
                     .padding(.top, Theme.Space.s12)
@@ -80,7 +130,7 @@ struct SnapFlowView: View {
                 Spacer(minLength: Theme.Space.s8)
 
                 // Shutter centered (focus moment); flip camera on column 6.
-                ZStack {
+                if tab == .camera { ZStack {
                     Button(action: shutter) {
                         Circle().stroke(.white, lineWidth: 4).frame(width: 78, height: 78)
                             .overlay(Circle().fill(.white).frame(width: 64, height: 64))
@@ -95,9 +145,27 @@ struct SnapFlowView: View {
                     }
                 }
                 .padding(.horizontal, Grid.margin)
-                .padding(.bottom, Theme.Space.s16)
+                .padding(.bottom, Theme.Space.s16) }
             }
         }
+    }
+
+    /// Camera / Photos segmented control (E1).
+    private var captureTabs: some View {
+        HStack(spacing: 2) {
+            ForEach(CaptureTab.allCases, id: \.self) { t in
+                Button { tab = t } label: {
+                    Text(t.rawValue).font(.footnote.weight(.semibold))
+                        .foregroundStyle(tab == t ? .black : .white)
+                        .frame(width: 96, height: 30)
+                        .background(Capsule().fill(tab == t ? .white : .clear))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(tab == t ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Capsule().fill(.white.opacity(0.14)))
     }
 
     /// Placeholder scene standing in for the live camera feed (matches the Figma frame).
@@ -114,27 +182,27 @@ struct SnapFlowView: View {
         if UIImagePickerController.isSourceTypeAvailable(.camera) {
             showPicker = true
         } else {
-            // Simulator: no camera and Vision masks are unreliable — use the sample cutout.
-            step = .processing
-            Task {
-                try? await Task.sleep(for: .milliseconds(600))
-                cutout = nil
-                step = .cutout
-            }
+            // Simulator: no camera, so the shutter "takes" the placeholder scene.
+            Task { await makeSticker(from: samplePhoto()) }
         }
     }
 
-    /// On-device cutout. It always returns a sticker: an object, a person, straightened paper, or a shape crop.
-    private func makeSticker(from image: UIImage, mode: StickerCutoutService.Mode = .auto) async {
+    /// The viewfinder placeholder as a photo, for the Simulator's shutter.
+    private func samplePhoto() -> UIImage {
+        let renderer = ImageRenderer(content: viewfinder.frame(width: 600, height: 760))
+        renderer.scale = 1
+        return renderer.uiImage ?? UIImage()
+    }
+
+    /// On-device cutout (the slow, Vision step). The edit zone styles the result.
+    /// It always finds something: an object, a person, straightened paper, or a shape crop.
+    private func makeSticker(from image: UIImage) async {
         photo = image
-        if step != .cutout { step = .processing }   // switching shapes stays on the result screen
+        step = .processing
         do {
-            let result = try await StickerCutoutService().cutout(from: image, options: .init(mode: mode))
-            cutout = result.image
-            cutoutKind = result.kind
-            subjectCount = result.subjectCount
+            source = try await StickerCutoutService().source(from: image)
             errorText = nil
-            step = .cutout
+            step = .edit
         } catch {
             errorText = "Couldn't read that photo. Try taking it again."
             step = .camera
@@ -144,16 +212,11 @@ struct SnapFlowView: View {
     /// One line under the sticker that says how it was made.
     private var cutoutNote: String? {
         switch cutoutKind {
-        case .shape(let style): "No clear object, so it's a \(style.displayName.lowercased()) sticker. Pick a shape:"
+        case .shape(let style): "A \(style.displayName.lowercased()) sticker, made from your photo."
         case .document: "Paper spotted. Straightened it for you."
         case .person, .subject: subjectCount > 1 ? "Found \(subjectCount) things. Used the biggest one." : nil
         case nil: nil
         }
-    }
-
-    private var currentShape: StickerShapeStyle? {
-        if case .shape(let style) = cutoutKind { return style }
-        return nil
     }
 
     // MARK: 07 Sticker Cutout
@@ -194,15 +257,6 @@ struct SnapFlowView: View {
                     if let cutoutNote {
                         Text(cutoutNote).font(.footnote).foregroundStyle(.white.opacity(0.9))
                             .padding(.top, Theme.Space.s8)
-                    }
-                    if let currentShape, let photo {
-                        HStack(spacing: Theme.Space.s8) {
-                            ForEach(StickerShapeStyle.allCases, id: \.self) { style in
-                                ChipView(title: style.displayName, isSelected: style == currentShape) {
-                                    Task { await makeSticker(from: photo, mode: .shape(style)) }
-                                }
-                            }
-                        }
                     }
                 }
                 .padding(.horizontal, Grid.margin)

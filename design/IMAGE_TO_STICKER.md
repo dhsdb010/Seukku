@@ -5,6 +5,11 @@ Status: **decided on 2026-11-15. The beta uses on-device Vision** (§5). Server 
 
 **Built so far (2026-11-15):** `StickerCutoutService` does steps 2, 3, 5 and 6 of §3: subject pick (tap point, else the biggest), person and document modes, the shape fallback, matte clean-up, and the smooth die-cut fitted to the grid. The Snap result screen shows how the sticker was made and has Circle, Stamp and Ticket chips for the fallback. **Still to build:** the tap-to-pick UI on the photo, the refine brush (step 4), and the finishes (step 7). It also hasn't been tested on a real iPhone yet.
 
+**Editing zone (built 2026-11-16, Figma v0.7 E1–E3):** Daily Snap now goes Camera / Photos → edit zone → result.
+- The cutout is split in two. `StickerCutoutService.source(from:)` is the slow Vision step and returns the lifted subject. `StickerStyler.render(_:style:)` is fast and adds the border width and colour, smooth edge, finish (Plain, Mono, Puffy; holo locked), words, rotation and size, all fitted to the sticker grid.
+- In the edit zone, Cutout (Auto, Object, Person, Paper) and Shape (Cutout, Circle, Stamp, Ticket) re-run the cutout. Every other tool only re-styles. Every change can be undone and redone.
+- Tested in the Simulator with a library photo: Vision fell back to a circle crop there, which is expected.
+
 ## 1. How others do it (use cases and references)
 
 | Product | What it does | What to learn |

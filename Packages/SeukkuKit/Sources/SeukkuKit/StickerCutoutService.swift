@@ -64,7 +64,18 @@ public struct StickerCutoutService: Sendable {
 
     public init() {}
 
+    /// A finished sticker with the default style (white 8 pt smooth border, plain finish).
     public func cutout(from image: UIImage, options: Options = .init()) async throws -> StickerCutout {
+        let source = try await source(from: image, options: options)
+        guard let sticker = StickerStyler.render(source, style: StickerStyle(), canvas: options.canvasSize) else {
+            throw CutoutError.renderFailed
+        }
+        return StickerCutout(image: sticker, kind: source.kind, subjectCount: source.subjectCount)
+    }
+
+    /// Only the lifted subject (no border, no finish), for the editing zone to style with `StickerStyler`.
+    /// This is the slow, Vision step; run it once per photo or per cutout/shape choice.
+    public func source(from image: UIImage, options: Options = .init()) async throws -> StickerSource {
         guard let cg = image.cgImage else { throw CutoutError.unreadableImage }
         let orientation = image.imageOrientation.cgOrientation
         return try await Task.detached(priority: .userInitiated) {
@@ -89,7 +100,7 @@ struct CutoutPipeline {
         self.options = options
     }
 
-    func run() throws -> StickerCutout {
+    func run() throws -> StickerSource {
         switch options.mode {
         case .shape(let style):
             return try shapeSticker(style)
@@ -97,7 +108,7 @@ struct CutoutPipeline {
             return try documentSticker() ?? shapeSticker(options.fallbackShape)
         case .person:
             if let matte = personMatte() {
-                return try dieCut(mask: clean(matte), subjectBounds: nil, kind: .person, subjectCount: 1)
+                return try lift(mask: clean(matte), kind: .person, subjectCount: 1)
             }
             return try shapeSticker(options.fallbackShape)
         case .auto, .subject:
@@ -109,7 +120,7 @@ struct CutoutPipeline {
 
     // MARK: Subject (Vision foreground instances)
 
-    private func subjectSticker() throws -> StickerCutout? {
+    private func subjectSticker() throws -> StickerSource? {
         let request = VNGenerateForegroundInstanceMaskRequest()
         try handler.perform([request])
         guard let observation = request.results?.first, !observation.allInstances.isEmpty else { return nil }
@@ -133,7 +144,7 @@ struct CutoutPipeline {
             mask = person.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: grown]).cropped(to: source.extent)
             kind = .person
         }
-        return try dieCut(mask: clean(mask), subjectBounds: bounds, kind: kind, subjectCount: stats.count)
+        return try lift(mask: clean(mask), kind: kind, subjectCount: stats.count)
     }
 
     /// True when a detected human covers most of the chosen subject's bounds (top-left normalized).
@@ -161,7 +172,7 @@ struct CutoutPipeline {
 
     // MARK: Document (flat paper)
 
-    private func documentSticker() throws -> StickerCutout? {
+    private func documentSticker() throws -> StickerSource? {
         let request = VNDetectDocumentSegmentationRequest()
         guard (try? handler.perform([request])) != nil,
               let doc = request.results?.first, doc.confidence >= 0.6 else { return nil }
@@ -174,28 +185,38 @@ struct CutoutPipeline {
         guard straight.extent.width > 1, straight.extent.height > 1,
               let cg = Self.context.createCGImage(straight, from: straight.extent) else { return nil }
         let aspect = CGFloat(cg.width) / CGFloat(cg.height)
-        let image = Self.renderFramed(cg, canvas: options.canvasSize, aspect: aspect) { CutoutGeometry.paperPath(in: $0) }
-        return StickerCutout(image: image, kind: .document, subjectCount: 0)
+        return StickerSource(image: try Self.framedSource(cg, aspect: aspect) { CutoutGeometry.paperPath(in: $0) },
+                             kind: .document, subjectCount: 0)
     }
 
     // MARK: Shape fallback
 
-    private func shapeSticker(_ style: StickerShapeStyle) throws -> StickerCutout {
+    private func shapeSticker(_ style: StickerShapeStyle) throws -> StickerSource {
         let e = source.extent
         let side = min(e.width, e.height)
         let square = CGRect(x: e.midX - side / 2, y: e.midY - side / 2, width: side, height: side)
         guard let cg = Self.context.createCGImage(source, from: square) else { throw StickerCutoutService.CutoutError.renderFailed }
-        let image = Self.renderFramed(cg, canvas: options.canvasSize, aspect: 1) { CutoutGeometry.shapePath(style, in: $0) }
-        return StickerCutout(image: image, kind: .shape(style), subjectCount: 0)
+        return StickerSource(image: try Self.framedSource(cg, aspect: 1) { CutoutGeometry.shapePath(style, in: $0) },
+                             kind: .shape(style), subjectCount: 0)
+    }
+
+    /// The photo clipped to a shape with no white edge, cropped to the shape: the styler adds the border.
+    static func framedSource(_ photo: CGImage, aspect: CGFloat, path: (CGRect) -> CGPath) throws -> CGImage {
+        let canvas: CGFloat = 1024
+        let framed = renderFramed(photo, canvas: canvas, aspect: aspect, edge: false, path: path)
+        let outer = CutoutGeometry.stickerRect(canvas: canvas, aspect: aspect).integral
+        guard let cg = framed.cgImage?.cropping(to: outer) else { throw StickerCutoutService.CutoutError.renderFailed }
+        return cg
     }
 
     /// White die-cut shape with the photo clipped inside it, on the sticker grid. Uses Core Graphics (top-left origin).
-    static func renderFramed(_ photo: CGImage, canvas: CGFloat, aspect: CGFloat, path: (CGRect) -> CGPath) -> UIImage {
+    static func renderFramed(_ photo: CGImage, canvas: CGFloat, aspect: CGFloat, edge hasEdge: Bool = true,
+                             path: (CGRect) -> CGPath) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = false
         let outer = CutoutGeometry.stickerRect(canvas: canvas, aspect: aspect)
-        let edge = min(outer.width, outer.height) * CutoutGeometry.edgeFraction
+        let edge = hasEdge ? min(outer.width, outer.height) * CutoutGeometry.edgeFraction : 0
         let inner = outer.insetBy(dx: edge, dy: edge)
         return UIGraphicsImageRenderer(size: CGSize(width: canvas, height: canvas), format: format).image { ctx in
             let cg = ctx.cgContext
@@ -230,31 +251,37 @@ struct CutoutPipeline {
             .cropped(to: source.extent)
     }
 
-    private func dieCut(mask: CIImage, subjectBounds: CGRect?, kind: StickerCutout.Kind, subjectCount: Int) throws -> StickerCutout {
+    /// The subject on a transparent background, cropped to the matte (plus a small margin).
+    private func lift(mask: CIImage, kind: StickerCutout.Kind, subjectCount: Int) throws -> StickerSource {
         let e = source.extent
-        let b = subjectBounds ?? CGRect(x: 0, y: 0, width: 1, height: 1)
-        let width = max(2, CutoutGeometry.outlineWidth(forSubjectSide: max(b.width * e.width, b.height * e.height)))
-        let canvasRect = e.insetBy(dx: -width * 2, dy: -width * 2)
-        let clear = CIImage(color: .clear).cropped(to: canvasRect)
-        let white = CIImage(color: .white).cropped(to: canvasRect)
-        let black = CIImage(color: .black).cropped(to: canvasRect)
-
-        let fullMask = mask.composited(over: black)
+        let clear = CIImage(color: .clear).cropped(to: e)
+        let fullMask = mask.composited(over: CIImage(color: .black).cropped(to: e)).cropped(to: e)
         let subject = source.applyingFilter("CIBlendWithMask", parameters: [
             kCIInputBackgroundImageKey: clear, kCIInputMaskImageKey: fullMask,
-        ]).cropped(to: canvasRect)
-        // Smooth die-cut: grow, blur, re-threshold. Rounded joins, no spikes.
-        let edgeMask = fullMask
-            .applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: width])
-            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: width * 0.5])
-            .cropped(to: canvasRect)
-            .applyingFilter("CIColorThreshold", parameters: ["inputThreshold": 0.5])
-        let outline = white.applyingFilter("CIBlendWithMask", parameters: [
-            kCIInputBackgroundImageKey: clear, kCIInputMaskImageKey: edgeMask,
-        ]).cropped(to: canvasRect)
-        let sticker = subject.composited(over: outline).cropped(to: canvasRect)
+        ]).cropped(to: e)
+        guard let cover = Self.coverage(of: fullMask, in: e), cover.bounds.width > 0, cover.bounds.height > 0 else {
+            throw StickerCutoutService.CutoutError.renderFailed
+        }
+        let crop = CGRect(x: e.minX + cover.bounds.minX * e.width, y: e.maxY - cover.bounds.maxY * e.height,
+                          width: cover.bounds.width * e.width, height: cover.bounds.height * e.height)
+            .insetBy(dx: -4, dy: -4).intersection(e).integral
+        // Keep sources a sensible size: the styler re-renders them on every edit.
+        let longest = max(crop.width, crop.height)
+        let k = min(1, 1400 / longest)
+        let out = subject.cropped(to: crop)
+            .transformed(by: CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
+            .transformed(by: CGAffineTransform(scaleX: k, y: k))
+        let rect = CGRect(x: 0, y: 0, width: (crop.width * k).rounded(), height: (crop.height * k).rounded())
+        guard let cg = Self.context.createCGImage(out, from: rect, format: .RGBA8,
+                                                  colorSpace: CGColorSpace(name: CGColorSpace.sRGB)) else {
+            throw StickerCutoutService.CutoutError.renderFailed
+        }
+        return StickerSource(image: cg, kind: kind, subjectCount: subjectCount)
+    }
 
-        guard let cover = Self.coverage(of: edgeMask, in: canvasRect) else { throw StickerCutoutService.CutoutError.renderFailed }
+    /// Fits a bordered sticker into the 220 / 280 box of an S × S canvas, centred on its main mass.
+    static func placeOnGrid(_ sticker: CIImage, coverageMask: CIImage, in canvasRect: CGRect, canvas S: CGFloat) -> CIImage? {
+        guard let cover = coverage(of: coverageMask, in: canvasRect), cover.bounds.width > 0, cover.bounds.height > 0 else { return nil }
         // Content rect in Core Image coordinates (bottom-left origin).
         let content = CGRect(x: canvasRect.minX + cover.bounds.minX * canvasRect.width,
                              y: canvasRect.maxY - cover.bounds.maxY * canvasRect.height,
@@ -262,19 +289,13 @@ struct CutoutPipeline {
                              height: cover.bounds.height * canvasRect.height)
         let centroid = CGPoint(x: (cover.centroid.x - cover.bounds.minX) / cover.bounds.width,
                                y: (cover.centroid.y - cover.bounds.minY) / cover.bounds.height)
-        let S = options.canvasSize
         let place = CutoutGeometry.gridPlacement(contentSize: content.size, centroid: centroid, canvas: S)
         let scale = place.width / content.width
         let placed = sticker.cropped(to: content)
             .transformed(by: CGAffineTransform(translationX: -content.minX, y: -content.minY))
             .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
             .transformed(by: CGAffineTransform(translationX: place.minX, y: S - place.maxY))
-        let output = placed.composited(over: CIImage(color: .clear)).cropped(to: CGRect(x: 0, y: 0, width: S, height: S))
-        guard let cg = Self.context.createCGImage(output, from: output.extent, format: .RGBA8,
-                                                  colorSpace: CGColorSpace(name: CGColorSpace.sRGB)) else {
-            throw StickerCutoutService.CutoutError.renderFailed
-        }
-        return StickerCutout(image: UIImage(cgImage: cg), kind: kind, subjectCount: subjectCount)
+        return placed.composited(over: CIImage(color: .clear)).cropped(to: CGRect(x: 0, y: 0, width: S, height: S))
     }
 
     /// Bounds and centre of mass of a grayscale mask, measured on a small top-left-origin bitmap.
