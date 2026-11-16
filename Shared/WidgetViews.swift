@@ -73,16 +73,8 @@ struct CountdownBannerView: View {
     var startDate: Date
     var sticker: StarterSticker
     var now: Date = .now
-    /// Live (self-updating timer) on the real Lock Screen; static text in in-app previews,
-    /// where scaled timer views stall SwiftUI's first layout pass.
-    var live = true
 
     private var wholeDays: Int { max(0, Int(targetDate.timeIntervalSince(now) / 86_400)) }
-
-    private var staticRemainder: String {
-        let secs = max(0, Int(targetDate.timeIntervalSince(now))) % 86_400
-        return String(format: "%02d:%02d:%02d", secs / 3600, secs % 3600 / 60, secs % 60)
-    }
 
     private var progress: Double {
         let total = targetDate.timeIntervalSince(startDate)
@@ -97,15 +89,13 @@ struct CountdownBannerView: View {
                 Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.inkMuted).lineLimit(1)
                 HStack(spacing: 0) {
                     if wholeDays > 0 { Text("\(wholeDays)d ") }
-                    if live {
-                        Text(timerInterval: now...max(now, targetDate.addingTimeInterval(-Double(wholeDays) * 86_400)), countsDown: true)
-                    } else {
-                        Text(staticRemainder)
-                    }
+                    Text(timerInterval: now...max(now, targetDate.addingTimeInterval(-Double(wholeDays) * 86_400)), countsDown: true)
                 }
                 .monospacedDigit()
                 .font(.numeral(28))
                 .foregroundStyle(Theme.ink)
+                // A plain bar, not ProgressView(timerInterval:): that view never finishes its first layout
+                // inside a scaleEffect, which blanked every in-app Lock Screen preview.
                 Capsule().fill(Theme.line).frame(height: 6)
                     .overlay(alignment: .leading) {
                         GeometryReader { g in Capsule().fill(Theme.accentPink).frame(width: g.size.width * progress) }

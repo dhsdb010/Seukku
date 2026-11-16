@@ -43,54 +43,56 @@ struct SnapFlowView: View {
     private var camera: some View {
         ZStack {
             Color(red: 0.04, green: 0.04, blue: 0.05).ignoresSafeArea()
-            VStack(spacing: 0) {
-                HStack {
-                    Text("✿ Today: \(prompt)").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(Capsule().fill(.white.opacity(0.16)))
-                    Spacer()
+            VStack(alignment: .leading, spacing: 0) {
+                // ✕ on column 1, timer on column 6 (the one accent on this screen).
+                GridNavBar(title: "", tint: .white) {
+                    NavIconButton(systemImage: "xmark", label: "Close camera", tint: .white) { dismiss() }
+                } trailing: {
                     Text(String(format: "%d:%02d", secondsLeft / 60, secondsLeft % 60))
-                        .font(.numeral(15)).foregroundStyle(.white).monospacedDigit()
-                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .font(.numeral(15)).monospacedDigit().foregroundStyle(.white)
+                        .padding(.horizontal, 12).frame(minHeight: 32)
                         .background(Capsule().fill(Theme.accentPink))
+                        .accessibilityLabel("\(secondsLeft / 60) minutes \(secondsLeft % 60) seconds left")
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 8)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Today's prompt").swissLabel(onDark: true)
+                    Text(prompt).font(.swissTitle).foregroundStyle(.white)
+                }
+                .padding(.horizontal, Grid.margin)
+                .padding(.top, Theme.Space.s8)
 
                 viewfinder
                     .frame(maxWidth: .infinity)
-                    .frame(height: 560)
+                    .frame(maxHeight: 520)
                     .clipped()
-                    .padding(.top, 12)
+                    .padding(.top, Theme.Space.s16)
                     .overlay { if step == .processing { ProgressView("Cutting it out…").tint(.white).foregroundStyle(.white) } }
 
-                Text(errorText ?? "Center one object — Seukku cuts it out for you, right on your phone.")
-                    .font(.system(size: 14)).foregroundStyle(.white.opacity(0.75))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-                    .padding(.top, 16)
+                Text(errorText ?? "Center one object. Seukku cuts it out on your phone.")
+                    .font(.footnote).foregroundStyle(.white.opacity(0.75))
+                    .padding(.horizontal, Grid.margin)
+                    .padding(.top, Theme.Space.s12)
 
-                Spacer(minLength: 8)
+                Spacer(minLength: Theme.Space.s8)
 
-                HStack {
-                    Button { dismiss() } label: {
-                        RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.12)).frame(width: 48, height: 48)
-                            .overlay(StickerView(.star, tint: Theme.butter).padding(6))
-                    }
-                    .accessibilityLabel("Close camera")
-                    Spacer()
+                // Shutter centered (focus moment); flip camera on column 6.
+                ZStack {
                     Button(action: shutter) {
                         Circle().stroke(.white, lineWidth: 4).frame(width: 78, height: 78)
                             .overlay(Circle().fill(.white).frame(width: 64, height: 64))
                     }
                     .accessibilityLabel("Take photo")
                     .disabled(step == .processing)
-                    Spacer()
-                    Circle().fill(.white.opacity(0.12)).frame(width: 48, height: 48)
-                        .overlay(Image(systemName: "camera.rotate").foregroundStyle(.white))
+                    HStack {
+                        Spacer()
+                        Image(systemName: "camera.rotate").font(.system(size: 20)).foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .accessibilityLabel("Flip camera")
+                    }
                 }
-                .padding(.horizontal, 48)
-                .padding(.bottom, 20)
+                .padding(.horizontal, Grid.margin)
+                .padding(.bottom, Theme.Space.s16)
             }
         }
     }
@@ -135,16 +137,14 @@ struct SnapFlowView: View {
         ZStack {
             LinearGradient(colors: [Color(red: 0.24, green: 0.2, blue: 0.3), Color(red: 0.12, green: 0.1, blue: 0.14)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
-            VStack(spacing: 0) {
-                HStack {
-                    Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 18, weight: .medium)).foregroundStyle(.white).frame(width: 44, height: 44) }
-                        .accessibilityLabel("Close")
-                    Spacer()
+            VStack(alignment: .leading, spacing: 0) {
+                GridNavBar(title: "", tint: .white) {
+                    NavIconButton(systemImage: "xmark", label: "Close", tint: .white) { dismiss() }
                 }
-                .padding(.horizontal, 16)
 
+                // The sticker stays centered: this is the screen's single focus moment.
                 ZStack {
-                    Circle().fill(Theme.accentPink.opacity(0.35)).frame(width: 300, height: 300).blur(radius: 60)
+                    Circle().fill(Theme.accentPink.opacity(0.3)).frame(width: 300, height: 300).blur(radius: 60)
                     Group {
                         if let cutout {
                             Image(uiImage: cutout).resizable().scaledToFit()
@@ -154,46 +154,41 @@ struct SnapFlowView: View {
                     }
                     .frame(width: 240, height: 240)
                     .rotationEffect(.degrees(-6))
-                    ForEach(Array([(-130.0, -100.0), (120.0, -60.0), (110.0, 120.0), (-115.0, 110.0)].enumerated()), id: \.offset) { i, p in
-                        Text(i.isMultiple(of: 2) ? "✧" : "✦").font(.system(size: i.isMultiple(of: 2) ? 28 : 22)).foregroundStyle(Theme.butter).offset(x: p.0, y: p.1)
-                    }
+                    .accessibilityLabel("Your new sticker")
                 }
-                .frame(height: 380)
-                .padding(.top, 40)
+                .frame(maxWidth: .infinity)
+                .frame(height: 360)
+                .padding(.top, Theme.Space.s24)
 
-                VStack(spacing: 6) {
-                    Text("Sticker #\(model.stickers.count + 1) ✿").font(.handwritten(36)).foregroundStyle(.white)
-                    Text("\(Date.now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())) · “\(prompt)”")
-                        .font(.system(size: 15)).foregroundStyle(.white.opacity(0.75))
-                    Label("Cut out on-device · never uploaded", systemImage: "lock.fill")
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.85))
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Capsule().fill(.white.opacity(0.12)))
+                // Text block goes back to flush-left on the grid.
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Sticker #\(model.stickers.count + 1)").swissLabel(onDark: true)
+                    Text(prompt.prefix(1).uppercased() + prompt.dropFirst()).font(.swissDisplay).foregroundStyle(.white)
+                    Label("\(Date.now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())) · Cut out on your phone, never uploaded",
+                          systemImage: "lock.fill")
+                        .font(.footnote).foregroundStyle(.white.opacity(0.75))
                 }
+                .padding(.horizontal, Grid.margin)
+
                 Spacer()
-                VStack(spacing: 12) {
-                    PrimaryButton(title: "Place on my Lock Screen", fill: Theme.accentPink) { save(place: true) }
+
+                VStack(spacing: Theme.Space.s12) {
+                    PrimaryButton(title: "Place on Lock Screen", fill: .white, foreground: Theme.ink) { save(place: true) }
                     GhostButton(title: "Save to Sticker Book", onDark: true) { save(place: false) }
                 }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 16)
+                .padding(.horizontal, Grid.margin)
+                .padding(.bottom, Theme.Space.s16)
             }
         }
     }
 
     private func save(place: Bool) {
-        let sticker = CollectedSticker(shape: .mug, tint: "snapBlue", date: .now, prompt: prompt)
-        model.stickers.insert(sticker, at: 0)
-        model.snapStreak += 1
+        // Always keep the real cutout in the Sticker Book; placing reuses the same image.
+        let imageID = model.addSnapSticker(image: cutout, prompt: prompt)
         if place {
-            if let cutout, let data = cutout.pngData() {
-                let id = UUID()
-                try? data.write(to: SharedStore.shared.stickerURL(id))
-                model.addLayer(.collected(stickerID: id), width: 0.27)
-            } else {
-                model.addLayer(.starter(.mug, tint: "snapBlue"), width: 0.27)
-            }
+            model.addLayer(imageID.map { .collected(stickerID: $0) } ?? .starter(.mug, tint: "snapBlue"), width: 0.27)
         }
+        model.publishToWidgets()
         dismiss()
     }
 }

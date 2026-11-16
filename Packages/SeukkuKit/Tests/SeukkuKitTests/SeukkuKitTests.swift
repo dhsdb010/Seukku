@@ -75,6 +75,22 @@ struct SeededRNG: RandomNumberGenerator {
         #expect(SnapScheduler.maxPending <= 64)
     }
 
+    @Test func coveredDaysAreSkippedAndLimitIsRespected() {
+        var rng = SeededRNG(state: 3)
+        let now = cal.date(from: DateComponents(year: 2026, month: 11, day: 14, hour: 9))!
+        let today = cal.startOfDay(for: now)
+        let tomorrow = cal.date(byAdding: .day, value: 1, to: today)!
+        // A snap already fired today at 1:30 PM and one is pending tomorrow → neither day gets another.
+        let covered: Set<Date> = [cal.date(byAdding: .minute, value: 13 * 60 + 30, to: today)!, tomorrow]
+        let times = SnapScheduler.randomTimes(settings: .default, days: 5, from: now, calendar: cal, excludingDays: covered, using: &rng)
+        let days = Set(times.map { cal.startOfDay(for: $0) })
+        #expect(!days.contains(today) && !days.contains(tomorrow))
+        #expect(times.count == 3)
+
+        var rng2 = SeededRNG(state: 4)
+        #expect(SnapScheduler.randomTimes(settings: .default, days: 30, from: now, calendar: cal, limit: 2, using: &rng2).count == 2)
+    }
+
     @Test func disabledOrEmptyWindowSchedulesNothing() {
         var rng = SeededRNG(state: 1)
         #expect(SnapScheduler.randomTimes(settings: SnapSettings(isEnabled: false), using: &rng).isEmpty)

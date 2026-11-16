@@ -3,6 +3,8 @@ import SeukkuKit
 
 @main
 struct SeukkuApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @Environment(\.scenePhase) private var scenePhase
     @State private var model = AppModel()
 
     var body: some Scene {
@@ -18,8 +20,13 @@ struct SeukkuApp: App {
                     if await SnapNotificationScheduler.requestAuthorization() {
                         await SnapNotificationScheduler.refill(settings: model.snapSettings)
                     }
-                    model.publishToWidgets()
                 }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            // Bring in to-dos checked on the Lock Screen, push them to Reminders, then refresh widgets.
+            model.pullWidgetChanges()
+            Task { await CalendarSnapshotService.refresh(model: model) }
         }
     }
 }

@@ -29,30 +29,36 @@ public enum SnapScheduler {
     ]
 
     /// One random time per day inside the window, starting today (skipped if the window already ended) for `days` days.
+    /// Days in `excludingDays` (start-of-day dates that already have a pending or delivered snap) are skipped,
+    /// and at most `limit` times are returned (pass `maxPending - pendingCount`).
     public static func randomTimes<G: RandomNumberGenerator>(
         settings: SnapSettings,
         days: Int = 14,
         from now: Date = .now,
         calendar: Calendar = .current,
+        excludingDays: Set<Date> = [],
+        limit: Int = maxPending,
         using rng: inout G
     ) -> [Date] {
-        guard settings.isEnabled, settings.windowEndMinute > settings.windowStartMinute, days > 0 else { return [] }
+        guard settings.isEnabled, settings.windowEndMinute > settings.windowStartMinute, days > 0, limit > 0 else { return [] }
         let today = calendar.startOfDay(for: now)
+        let excluded = Set(excludingDays.map { calendar.startOfDay(for: $0) })
         var result: [Date] = []
         for offset in 0..<days {
-            guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today), !excluded.contains(day) else { continue }
             let minute = Int.random(in: settings.windowStartMinute..<settings.windowEndMinute, using: &rng)
             let second = Int.random(in: 0..<60, using: &rng)
             guard let date = calendar.date(byAdding: .second, value: minute * 60 + second, to: day), date > now else { continue }
             result.append(date)
-            if result.count == maxPending { break }
+            if result.count == min(limit, maxPending) { break }
         }
         return result
     }
 
-    public static func randomTimes(settings: SnapSettings, days: Int = 14, from now: Date = .now, calendar: Calendar = .current) -> [Date] {
+    public static func randomTimes(settings: SnapSettings, days: Int = 14, from now: Date = .now, calendar: Calendar = .current,
+                                   excludingDays: Set<Date> = [], limit: Int = maxPending) -> [Date] {
         var rng = SystemRandomNumberGenerator()
-        return randomTimes(settings: settings, days: days, from: now, calendar: calendar, using: &rng)
+        return randomTimes(settings: settings, days: days, from: now, calendar: calendar, excludingDays: excludingDays, limit: limit, using: &rng)
     }
 
     /// Stable prompt for a given day so the notification and the camera agree.

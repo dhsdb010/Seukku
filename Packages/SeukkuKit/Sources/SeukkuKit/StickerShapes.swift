@@ -64,14 +64,7 @@ public struct StickerView: View {
         self.outline = outline
     }
 
-    public static func defaultTint(_ kind: StarterSticker) -> Color {
-        switch kind {
-        case .star: Theme.butter
-        case .heart: Theme.accentPink
-        case .cloud: Theme.sky
-        case .mug: Theme.lilac
-        }
-    }
+    public static func defaultTint(_ kind: StarterSticker) -> Color { Theme.tint(kind.defaultTintName) }
 
     public var body: some View {
         GeometryReader { geo in

@@ -6,7 +6,7 @@ public enum Theme {
     public static let studioBackground = Color(hex: "F4F1EC")
     public static let surface = Color.white
     public static let ink = Color(hex: "2B2622")
-    public static let inkMuted = Color(hex: "8A817A")
+    public static let inkMuted = Color(hex: "6F6760") // 5:1 on studio background (guide §6)
     public static let line = Color(hex: "EADFD2")
     public static let accentPink = Color(hex: "FF8FAB")
     public static let butter = Color(hex: "FFE08A")
@@ -27,6 +27,9 @@ public enum Theme {
         public static let s12: CGFloat = 12
         public static let s16: CGFloat = 16
         public static let s24: CGFloat = 24
+        public static let s32: CGFloat = 32
+        public static let s48: CGFloat = 48
+        public static let s64: CGFloat = 64
     }
 
     /// Palette lookup for stored tint names (`CanvasLayer` stores names, not colors).

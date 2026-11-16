@@ -35,10 +35,15 @@ targets:
       properties:
         com.apple.security.application-groups:
           - group.app.seukku
+        com.apple.developer.usernotifications.time-sensitive: true
     info:
       path: Seukku/Info.plist
       properties:
         CFBundleDisplayName: Seukku
+        CFBundleURLTypes:
+          - CFBundleURLName: app.seukku.Seukku
+            CFBundleURLSchemes:
+              - seukku
         UILaunchScreen:
           UIColorName: StudioBackground
         UISupportedInterfaceOrientations:

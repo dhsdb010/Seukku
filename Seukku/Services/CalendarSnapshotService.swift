@@ -39,6 +39,14 @@ enum CalendarSnapshotService {
             model.nextEvent = next.map { EventSnapshot(title: $0.title ?? "Event", start: $0.startDate, detail: $0.location ?? $0.calendar.title) }
         }
         if EKEventStore.authorizationStatus(for: .reminder) == .fullAccess {
+            // To-dos checked on the Lock Screen widget become completed Reminders.
+            for todo in model.todos where todo.isDone {
+                if let reminder = store.calendarItem(withIdentifier: todo.id) as? EKReminder, !reminder.isCompleted {
+                    reminder.isCompleted = true
+                    try? store.save(reminder, commit: false)
+                }
+            }
+            try? store.commit()
             let predicate = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: Calendar.current.date(byAdding: .day, value: 1, to: now), calendars: nil)
             let todos: [TodoSnapshot] = await withCheckedContinuation { cont in
                 store.fetchReminders(matching: predicate) { reminders in
