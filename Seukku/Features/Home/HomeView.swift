@@ -12,6 +12,7 @@ struct HomeView: View {
     var openCamera: () -> Void
     var openSync: () -> Void
     var openFocus: () -> Void
+    var openFriends: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -19,6 +20,7 @@ struct HomeView: View {
                 Text("Seukku").font(.swissDisplay).foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
+                NavIconButton(systemImage: "person.2", label: "Friends' shows", action: openFriends)
                 NavIconButton(systemImage: "book.closed", label: "Sticker Book", edge: .trailing, action: openStickerBook)
             }
             .padding(.top, Theme.Space.s8)

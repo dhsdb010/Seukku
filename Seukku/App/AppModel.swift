@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 import SeukkuKit
 import UIKit
 import WidgetKit
@@ -13,6 +14,8 @@ struct CollectedSticker: Identifiable, Hashable {
     var date: Date
     var prompt: String
     var imageID: UUID? = nil
+    /// Set when a friend gave you this sticker.
+    var fromName: String? = nil
 }
 
 /// App-wide state. MVP keeps it in memory + App Group JSON; SwiftData arrives with the Sticker Book persistence task.
@@ -31,6 +34,10 @@ final class AppModel {
     var lastSynced: Date?
     /// The current or last focus block (shared with the widget button and Live Activity).
     var focus: FocusSession?
+    /// Shows of your Lock Screen and your close friends' (newest first).
+    var shows: [ShowPost] = []
+    /// Close friends. Empty until friend sharing (Swap) is built; `-sampleFriends` fills it for design review.
+    var closeFriends: [String] = []
 
     private let store = SharedStore.shared
     /// When the app last wrote the snapshot; widget edits newer than this are pulled back in.
@@ -56,6 +63,11 @@ final class AppModel {
         }
         lastSynced = cal.date(bySettingHour: 8, minute: 2, second: 0, of: .now)
         focus = store.loadFocus()
+        shows = store.loadShows()
+        if ProcessInfo.processInfo.arguments.contains("-sampleFriends") {
+            closeFriends = ["Mina", "Jun", "Sora", "Haeun"]
+            shows = ShowFeed.sorted(shows + Self.sampleShows())
+        }
     }
 
     var template: Template { Recommendations.template(id: board.templateID) }
@@ -109,6 +121,93 @@ final class AppModel {
         let image = UIImage(contentsOfFile: store.stickerURL(id).path)
         imageCache[id] = image
         return image
+    }
+
+    // MARK: Swap
+
+    /// A copy of a sticker to give away (the PNG is sent at 512 px).
+    func gift(from sticker: CollectedSticker) -> StickerGift {
+        var png: Data?
+        if let id = sticker.imageID, let image = stickerImage(id) {
+            let side: CGFloat = 512
+            let small = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+                image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+            }
+            png = small.pngData()
+        }
+        let me = UserDefaults.standard.string(forKey: "swapName").flatMap { $0.isEmpty ? nil : $0 } ?? "A friend"
+        let title = sticker.prompt.prefix(1).uppercased() + sticker.prompt.dropFirst()
+        return StickerGift(title: title, from: me, madeOn: sticker.date, imagePNG: png, starter: sticker.shape, tint: sticker.tint)
+    }
+
+    /// Adds a received gift to the Sticker Book. It doesn't count toward your snap streak.
+    func addGift(_ gift: StickerGift, now: Date = .now) {
+        var imageID: UUID?
+        if let data = gift.imagePNG, let image = UIImage(data: data) {
+            let id = UUID()
+            if (try? data.write(to: store.stickerURL(id))) != nil { imageID = id; imageCache[id] = image }
+        }
+        stickers.insert(CollectedSticker(shape: gift.starter, tint: gift.tint, date: now, prompt: gift.title,
+                                         imageID: imageID, fromName: gift.from), at: 0)
+    }
+
+    // MARK: Show
+
+    /// Shows your current Lock Screen to close friends (saved on this phone; delivery comes with friend sharing).
+    @discardableResult
+    func postShow(caption: String, showsStickers: Bool, image: UIImage?) -> ShowPost {
+        var imageID: UUID?
+        if let data = image?.pngData() {
+            let id = UUID()
+            try? FileManager.default.createDirectory(at: store.showImageURL(id).deletingLastPathComponent(), withIntermediateDirectories: true)
+            if (try? data.write(to: store.showImageURL(id))) != nil {
+                imageID = id
+                if let image { imageCache[id] = image }
+            }
+        }
+        let post = ShowPost(caption: caption, showsStickers: showsStickers, stickerCount: board.layers.count, imageID: imageID)
+        shows = ShowFeed.sorted([post] + shows)
+        try? store.saveShows(shows.filter { $0.isMine })
+        return post
+    }
+
+    func react(to postID: UUID, with sticker: StarterSticker) {
+        guard let i = shows.firstIndex(where: { $0.id == postID }) else { return }
+        shows[i].react(from: "You", with: sticker)
+        try? store.saveShows(shows.filter { $0.isMine })
+    }
+
+    func showImage(_ id: UUID) -> UIImage? {
+        if let cached = imageCache[id] { return cached }
+        let image = UIImage(contentsOfFile: store.showImageURL(id).path)
+        imageCache[id] = image
+        return image
+    }
+
+    /// Your Lock Screen as friends will see it: wallpaper, stickers and the clock and widgets.
+    func renderLockScreen() -> UIImage? {
+        let size = SafeZones.referenceSize
+        let renderer = ImageRenderer(content: LockScreenView().environment(self).frame(width: size.width, height: size.height))
+        renderer.scale = 2
+        return renderer.uiImage
+    }
+
+    /// A short code to give friends until invite links are built.
+    var inviteCode: String {
+        let key = "inviteCode"
+        if let code = UserDefaults.standard.string(forKey: key) { return code }
+        let letters = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+        let code = String((0..<6).map { _ in letters.randomElement()! })
+        UserDefaults.standard.set(code, forKey: key)
+        return code
+    }
+
+    static func sampleShows(now: Date = .now) -> [ShowPost] {
+        [("Mina", "E8467C", "D-12 💪", 2), ("Jun", "139240", "", 5), ("Sora", "FF6B00", "new stickers ✿", 26), ("Haeun", "111111", "", 30)]
+            .map { name, tint, caption, hours in
+                ShowPost(author: name, isMine: false, date: now.addingTimeInterval(-Double(hours) * 3600), caption: caption,
+                         stickerCount: 5, tint: tint, reactions: name == "Mina" ? [ShowReaction(from: "Jun", sticker: .heart)] : [])
+            }
     }
 
     // MARK: Focus timer

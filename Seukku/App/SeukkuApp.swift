@@ -36,7 +36,7 @@ struct SeukkuApp: App {
 /// Which screen to open. `-screen <name>` launch argument jumps straight to one
 /// (used to compare each screen against its Figma frame in the Simulator).
 enum Route: String, Hashable, CaseIterable {
-    case home, studio, templates, countdown, camera, cutout, stickerBook, sync, focus
+    case home, studio, templates, countdown, camera, cutout, stickerBook, sync, focus, friends, show
 }
 
 struct RootView: View {
@@ -61,12 +61,15 @@ struct RootView: View {
                 openStickerBook: { path.append(.stickerBook) },
                 openCamera: { cover = .snap(startAtCutout: false) },
                 openSync: { syncOpen = true },
-                openFocus: { cover = .focus }
+                openFocus: { cover = .focus },
+                openFriends: { path.append(.friends) }
             )
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .countdown: CountdownEditorView()
                 case .stickerBook: StickerBookView(openCamera: { cover = .snap(startAtCutout: false) })
+                case .friends: FriendsShowsView()
+                case .show: ShowComposerView()
                 default: EmptyView()
                 }
             }
@@ -104,6 +107,8 @@ struct RootView: View {
         case .cutout: cover = .snap(startAtCutout: true)
         case .sync: syncOpen = true
         case .focus: cover = .focus
+        case .friends: path = [.friends]
+        case .show: path = [.friends, .show]
         }
     }
 }

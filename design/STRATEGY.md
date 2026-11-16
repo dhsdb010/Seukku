@@ -105,7 +105,23 @@ The four things the app does follow the life of a sticker:
 
 Previews: `previews/v0.7-make-editing-zone.png`, `previews/v0.7-show-page.png`, `previews/v0.7-swap-friends.png`.
 
-**Not built yet (code):** these are designs only.
+**Built in the app (2026-11-16):**
+- **Editing zone:** E1–E3.
+- **Show page:**
+  - **P1:** composer that saves a picture of your current Lock Screen.
+  - **P2:** Friends gallery, with sticker reactions and no counts. It shows an invite card when you have no friends.
+  - **P3:** a 1080 × 1920 story card shared through the system share sheet.
+- **Tap to give, like NameDrop:**
+  - **Screens:** Sticker Book → sticker pass (S2) → hold near (S3, the two phones meet top to top) → received (S4, with a "from …" stamp).
+  - **Connection:** the phones find each other with MultipeerConnectivity (encrypted, local Wi-Fi or Bluetooth).
+  - **Touch:** the distance comes from Nearby Interaction (UWB, iPhone 11 or later). A touch is three readings in a row of 12 cm or less. Phones without UWB get a "Give to …" button.
+  - **Tested between two Simulators:** a gift was sent and received. The UWB touch itself needs two real iPhones.
+
+**Still to build:**
+- Shows and gifts only travel phone to phone for now. A real friend graph (CloudKit shared zones and invite links) is next.
+- An App Clip for the QR fallback.
+
+**Earlier note:** the remaining items below were designs only when this was written.
 - The editing zone can reuse `StickerCutoutService` and the shape fallback.
 - Show and Swap need an account-free friend graph, for example CloudKit shared zones plus an invite link, and an App Clip for the QR fallback.
 

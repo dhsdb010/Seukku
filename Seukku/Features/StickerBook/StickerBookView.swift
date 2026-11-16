@@ -9,6 +9,7 @@ struct StickerBookView: View {
     @Environment(\.dismiss) private var dismiss
     var openCamera: () -> Void
     @State private var tab = 0
+    @State private var opened: CollectedSticker?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -41,7 +42,10 @@ struct StickerBookView: View {
 
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Grid.gutter), count: 3), spacing: Grid.gutter) {
                         if tab == 0 {
-                            ForEach(model.stickers) { st in cell(st) }
+                            ForEach(model.stickers) { st in
+                                Button { opened = st } label: { cell(st) }.buttonStyle(.plain)
+                                    .accessibilityHint("Open the sticker pass to give a copy")
+                            }
                             Button(action: openCamera) {
                                 VStack(spacing: 4) {
                                     Image(systemName: "plus").font(.system(size: 20))
@@ -69,6 +73,7 @@ struct StickerBookView: View {
         }
         .background(Theme.studioBackground.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(item: $opened) { StickerPassView(sticker: $0) }
     }
 
     /// Cell content is flush-left: sticker, date (label), prompt (handwritten content).
@@ -86,6 +91,9 @@ struct StickerBookView: View {
             Text(st.date.formatted(.dateTime.month(.abbreviated).day())).swissLabel()
             Text(st.prompt.replacingOccurrences(of: "something ", with: ""))
                 .font(.handwritten(17)).foregroundStyle(Theme.ink).lineLimit(1)
+            if let from = st.fromName {
+                Text("from \(from)").font(.caption2.weight(.semibold)).foregroundStyle(Theme.accentPink)
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
