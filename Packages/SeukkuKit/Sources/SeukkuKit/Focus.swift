@@ -1,0 +1,94 @@
+import Foundation
+
+/// Which face the focus timer uses (design/FOCUS_TIMER.md). Phase 1 ships the disc (A).
+public enum FocusStyle: String, Codable, CaseIterable, Sendable {
+    case disc, square, segment
+}
+
+/// One focus block. Written to the App Group so the app, the widget button and the
+/// Live Activity all agree on the same session.
+public struct FocusSession: Codable, Hashable, Sendable, Identifiable {
+    public var id: UUID
+    public var startDate: Date
+    public var endDate: Date
+    public var style: FocusStyle
+    /// Set when the session ends early. A session that runs to its end leaves this nil.
+    public var endedEarlyAt: Date?
+    /// True once the focus stamp has been added to the Sticker Book (it's only ever given once).
+    public var isRewarded: Bool
+
+    public init(id: UUID = UUID(), startDate: Date = .now, minutes: Int, style: FocusStyle = .disc) {
+        self.id = id
+        self.startDate = startDate
+        self.endDate = startDate.addingTimeInterval(TimeInterval(FocusDial.clamp(minutes) * 60))
+        self.style = style
+        self.endedEarlyAt = nil
+        self.isRewarded = false
+    }
+
+    public var minutes: Int { Int((endDate.timeIntervalSince(startDate) / 60).rounded()) }
+
+    /// Whole minutes still on the dial (rounded up, so 18:42 reads as 19 on the knob).
+    public func remainingMinutes(at now: Date = .now) -> Int { Int((remaining(at: now) / 60).rounded(.up)) }
+
+    /// Turning the knob while it runs: the block now ends `minutes` from now (1–60).
+    public mutating func setRemaining(minutes: Int, now: Date = .now) {
+        endDate = now.addingTimeInterval(TimeInterval(FocusDial.clamp(minutes) * 60))
+    }
+
+    public func remaining(at now: Date = .now) -> TimeInterval {
+        if endedEarlyAt != nil { return 0 }
+        return max(0, endDate.timeIntervalSince(now))
+    }
+
+    /// Minutes still on the dial, as a fraction of a full turn (60 min). Drives the red disc.
+    public func dialFraction(at now: Date = .now) -> Double { remaining(at: now) / 3600 }
+
+    public func isRunning(at now: Date = .now) -> Bool { endedEarlyAt == nil && now < endDate }
+    public func isComplete(at now: Date = .now) -> Bool { endedEarlyAt == nil && now >= endDate }
+
+    /// "18:42"
+    public static func clockText(_ interval: TimeInterval) -> String {
+        let s = Int(interval.rounded(.up))
+        return String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+/// Knob maths for the disc dial: one full turn = 60 minutes, 1-minute steps (rulebook §11.1).
+public enum FocusDial {
+    public static let range = 1...60
+    public static let presets = [15, 25, 45, 60]
+
+    public static func clamp(_ minutes: Int) -> Int { min(range.upperBound, max(range.lowerBound, minutes)) }
+
+    /// Clockwise angle from 12 o'clock, in degrees (0..<360), for a point relative to the dial centre.
+    public static func angle(dx: Double, dy: Double) -> Double {
+        let deg = atan2(dx, -dy) * 180 / .pi
+        return deg < 0 ? deg + 360 : deg
+    }
+
+    /// Minutes for a drag angle. `previous` stops the value wrapping past 60 → 0 or 1 → 60:
+    /// the knob has a hard stop at both ends, it doesn't spin round.
+    public static func minutes(forAngle angle: Double, previous: Int) -> Int {
+        var m = Int((angle / 6).rounded())
+        if m == 0 { m = 60 }
+        if previous >= 45 && m <= 15 { return range.upperBound }
+        if previous <= 15 && m >= 45 { return range.lowerBound }
+        return clamp(m)
+    }
+
+    /// The haptic a minute change should give: a firmer tick every 5 minutes, a rigid stop at the ends.
+    public enum Tick: Equatable, Sendable { case none, minute, fiveMinute, endStop }
+
+    public static func tick(from old: Int, to new: Int) -> Tick {
+        guard old != new else { return .none }
+        if new == range.lowerBound || new == range.upperBound { return .endStop }
+        return new % 5 == 0 ? .fiveMinute : .minute
+    }
+}
+
+public extension SharedStore {
+    var focusURL: URL { rootURL.appendingPathComponent("focus-session.json") }
+    func loadFocus() -> FocusSession? { read(FocusSession.self, from: focusURL) }
+    func saveFocus(_ session: FocusSession) throws { try write(session, to: focusURL) }
+}

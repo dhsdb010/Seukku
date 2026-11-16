@@ -26,6 +26,8 @@ struct SeukkuApp: App {
             guard phase == .active else { return }
             // Bring in to-dos checked on the Lock Screen, push them to Reminders, then refresh widgets.
             model.pullWidgetChanges()
+            model.refreshFocus()
+            Task { await FocusController.finishIfDue() }
             Task { await CalendarSnapshotService.refresh(model: model) }
         }
     }
@@ -34,7 +36,7 @@ struct SeukkuApp: App {
 /// Which screen to open. `-screen <name>` launch argument jumps straight to one
 /// (used to compare each screen against its Figma frame in the Simulator).
 enum Route: String, Hashable, CaseIterable {
-    case home, studio, templates, countdown, camera, cutout, stickerBook, sync
+    case home, studio, templates, countdown, camera, cutout, stickerBook, sync, focus
 }
 
 struct RootView: View {
@@ -43,6 +45,7 @@ struct RootView: View {
     enum Cover: Identifiable, Hashable {
         case studio(showTemplates: Bool)
         case snap(startAtCutout: Bool)
+        case focus
         var id: Self { self }
     }
 
@@ -57,7 +60,8 @@ struct RootView: View {
                 openCountdown: { path.append(.countdown) },
                 openStickerBook: { path.append(.stickerBook) },
                 openCamera: { cover = .snap(startAtCutout: false) },
-                openSync: { syncOpen = true }
+                openSync: { syncOpen = true },
+                openFocus: { cover = .focus }
             )
             .navigationDestination(for: Route.self) { route in
                 switch route {
@@ -73,6 +77,8 @@ struct RootView: View {
                 StudioView(showTemplatesOnAppear: showTemplates, onApply: { syncOpen = true })
             case .snap(let startAtCutout):
                 SnapFlowView(startAtCutout: startAtCutout)
+            case .focus:
+                FocusView()
             }
         }
         .sheet(isPresented: $syncOpen) { SyncOnboardingView() }
@@ -81,6 +87,7 @@ struct RootView: View {
             // seukku://snap from the Daily Snap notification / widgets
             if url.host == "snap" { cover = .snap(startAtCutout: false) }
             if url.host == "studio" { cover = .studio(showTemplates: false) }
+            if url.host == "focus" { cover = .focus }
         }
     }
 
@@ -96,6 +103,7 @@ struct RootView: View {
         case .camera: cover = .snap(startAtCutout: false)
         case .cutout: cover = .snap(startAtCutout: true)
         case .sync: syncOpen = true
+        case .focus: cover = .focus
         }
     }
 }

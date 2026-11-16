@@ -156,3 +156,29 @@ A portrait screen per style that shows only the timer: no title, presets, Block 
 - The timer object is copied unchanged from its set screen (same fonts, sizes and colours) and centred on the screen: x = 201, y = 437.
 - A: the 362 dial with the red disc and knob. B: the orange square clock (342). C: the segment display (342 × 200).
 - C2 has no separate timer-only screen. With its control panels removed it's the same as C.
+
+## 12. Built: Phase 1 (2026-11-16)
+
+Connected to the app through the same pieces the countdown uses:
+
+| Piece | Where |
+|---|---|
+| Session model, dial maths, haptic ticks | `SeukkuKit/Focus.swift` (tests in `FocusTests.swift`) |
+| Live Activity attributes | `SeukkuKit/FocusActivity.swift` |
+| Start / end intents, `FocusController` (session file, Live Activity, "Focus done" alert) | `Shared/Intents.swift` |
+| Lock Screen banner (also used by StandBy) | `Shared/FocusViews.swift` → `FocusBannerView` |
+| Lock Screen widget (tap to start 25 min; shows time left while running), Live Activity + Dynamic Island | `SeukkuWidgets/SeukkuWidgets.swift` |
+| Set screen (disc dial A with knob haptics and presets), timer-only screen, done screen with the focus stamp | `Seukku/Features/Focus/FocusView.swift` |
+| Entry points | Home "Focus" card, `seukku://focus`, the "Focus done" notification, `-screen focus` |
+
+**Turning the knob while it runs** (added 2026-11-16):
+- On the timer-only screen, turning the knob sets a new time left (1–60 min). It doesn't restart the block.
+- The haptics follow §11.1 while a finger is on the knob, and the dial is silent while it just runs down.
+- A real turn (more than 6 pt) is needed, so a tap can't change the time; a tap still shows the controls.
+- When the finger lifts, the new end time is saved, and the "Focus done" alert and the Live Activity are updated.
+
+**Not in Phase 1:**
+- Blocking apps (Screen Time); this needs Apple's Family Controls entitlement.
+- Styles B and C as running faces.
+- The in-app landscape face (the app is portrait-only, so StandBy comes from the Live Activity).
+- The grip lip on the dial.

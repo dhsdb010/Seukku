@@ -29,6 +29,8 @@ final class AppModel {
     var showsLiveActivity = true
     var showsInlineDate = false
     var lastSynced: Date?
+    /// The current or last focus block (shared with the widget button and Live Activity).
+    var focus: FocusSession?
 
     private let store = SharedStore.shared
     /// When the app last wrote the snapshot; widget edits newer than this are pulled back in.
@@ -53,6 +55,7 @@ final class AppModel {
                              date: cal.date(byAdding: .day, value: -(i + 1), to: .now)!, prompt: item.1)
         }
         lastSynced = cal.date(bySettingHour: 8, minute: 2, second: 0, of: .now)
+        focus = store.loadFocus()
     }
 
     var template: Template { Recommendations.template(id: board.templateID) }
@@ -106,6 +109,42 @@ final class AppModel {
         let image = UIImage(contentsOfFile: store.stickerURL(id).path)
         imageCache[id] = image
         return image
+    }
+
+    // MARK: Focus timer
+
+    /// Re-reads the session: it may have been started or ended from the Lock Screen.
+    func refreshFocus() { focus = store.loadFocus() }
+
+    func startFocus(minutes: Int) async {
+        focus = await FocusController.start(minutes: minutes)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    func setFocusRemaining(minutes: Int) async {
+        if let s = await FocusController.setRemaining(minutes: minutes) { focus = s }
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    func endFocusEarly() async {
+        await FocusController.endEarly()
+        refreshFocus()
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Gives the focus stamp once per finished block. Returns true when a new stamp was added.
+    @discardableResult
+    func claimFocusStamp(now: Date = .now) -> Bool {
+        refreshFocus()
+        guard var session = focus, session.isComplete(at: now), !session.isRewarded else { return false }
+        session.isRewarded = true
+        try? store.saveFocus(session)
+        focus = session
+        stickers.insert(CollectedSticker(shape: .star, tint: "FF0000", date: now,
+                                         prompt: "Focus · \(session.minutes) min"), at: 0)
+        Task { await FocusController.finishIfDue(now: now) }
+        WidgetCenter.shared.reloadAllTimelines()
+        return true
     }
 
     static let sampleBoard = Board(name: "Exam week", templateID: "exam-countdown", layers: [

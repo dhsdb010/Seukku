@@ -54,6 +54,11 @@ enum SnapNotificationScheduler {
 /// Routes notification taps and the "Snap now" action to Quick Camera.
 final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        // "Focus done" opens the focus screen, which hands out the stamp.
+        if let link = response.notification.request.content.userInfo["url"] as? String, let url = URL(string: link) {
+            await MainActor.run { UIApplication.shared.open(url) }
+            return
+        }
         guard response.notification.request.content.categoryIdentifier == SnapNotificationScheduler.categoryID,
               response.actionIdentifier != UNNotificationDismissActionIdentifier else { return }
         await MainActor.run { UIApplication.shared.open(SnapNotificationScheduler.snapURL) }

@@ -11,6 +11,7 @@ struct HomeView: View {
     var openStickerBook: () -> Void
     var openCamera: () -> Void
     var openSync: () -> Void
+    var openFocus: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -75,6 +76,18 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Open camera")
+
+            Button(action: openFocus) {
+                TimelineView(.periodic(from: .now, by: 1)) { t in
+                    if let s = model.focus, s.isRunning(at: t.date) {
+                        StatBlock(label: "Focus", value: FocusSession.clockText(s.remaining(at: t.date)), unit: "left")
+                    } else {
+                        StatBlock(label: "Focus", value: "25", unit: "min · start")
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Open the focus timer")
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("Snap window").swissLabel()
