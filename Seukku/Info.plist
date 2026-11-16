@@ -50,6 +50,8 @@
 	<string>Seukku shows today's reminders as a to-do widget on your Lock Screen.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>SeukkuCloudKitEnabled</key>
+	<false/>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Gaegu-Bold.ttf</string>

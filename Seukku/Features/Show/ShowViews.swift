@@ -37,6 +37,10 @@ struct FriendsShowsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Space.s16) {
                     if tab == 0 {
+                        if let note = cloudNote {
+                            Label(note, systemImage: "icloud").font(.footnote).foregroundStyle(Theme.inkMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         if !ShowFeed.hasShownToday(model.shows) { yourTurn }
                         if model.closeFriends.isEmpty { inviteCard }
                         LazyVGrid(columns: columns, spacing: Grid.gutter) {
@@ -57,6 +61,18 @@ struct FriendsShowsView: View {
         .background(Theme.studioBackground.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $composing) { ShowComposerView() }
+        .task { await model.refreshFromCloud() }
+        .refreshable { await model.refreshFromCloud() }
+    }
+
+    /// Says honestly whether friends' shows can arrive.
+    private var cloudNote: String? {
+        switch model.cloudStatus {
+        case .ready: return model.isSyncing ? "Getting friends' shows…" : nil
+        case .off: return model.closeFriends.isEmpty ? nil : "Friends' shows arrive once iCloud sharing is switched on in this build."
+        case .noAccount: return "Sign in to iCloud in Settings to see friends' shows and share yours."
+        case .failed(let message): return "Couldn't reach iCloud: \(message) Pull down to try again."
+        }
     }
 
     private var yourTurn: some View {

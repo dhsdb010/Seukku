@@ -7,11 +7,14 @@ import Foundation
 public struct FriendCard: Codable, Hashable, Sendable {
     public var code: String
     public var name: String
+    /// The iCloud share link for this person's shows (read-only). Only friends ever get it.
+    public var shareURL: URL?
 
     public static let nameLimit = 24
 
-    public init(code: String, name: String) {
+    public init(code: String, name: String, shareURL: URL? = nil) {
         self.code = code.uppercased()
+        self.shareURL = InviteLink.isICloudShare(shareURL) ? shareURL : nil
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         self.name = String((trimmed.isEmpty ? "A friend" : trimmed).prefix(Self.nameLimit))
     }
@@ -48,6 +51,7 @@ public enum InviteLink {
         c.scheme = "seukku"
         c.host = "invite"
         c.queryItems = [URLQueryItem(name: "c", value: card.code), URLQueryItem(name: "n", value: card.name)]
+        if let share = card.shareURL { c.queryItems?.append(URLQueryItem(name: "s", value: share.absoluteString)) }
         return c.url!
     }
 
@@ -57,7 +61,14 @@ public enum InviteLink {
         guard isInvite, let code = c.queryItems?.first(where: { $0.name == "c" })?.value,
               FriendCard.isValidCode(code) else { return nil }
         let name = c.queryItems?.first(where: { $0.name == "n" })?.value ?? ""
-        return FriendCard(code: code, name: name)
+        let share = c.queryItems?.first(where: { $0.name == "s" })?.value.flatMap(URL.init(string:))
+        return FriendCard(code: code, name: name, shareURL: share)
+    }
+
+    /// Only real iCloud share links are accepted from an invite (never an arbitrary web address).
+    public static func isICloudShare(_ url: URL?) -> Bool {
+        guard let url, url.scheme == "https", let host = url.host?.lowercased() else { return false }
+        return host == "www.icloud.com" || host == "icloud.com"
     }
 
     /// The message that goes with a shared link.
@@ -85,6 +96,8 @@ public struct FriendList: Codable, Hashable, Sendable {
         if card.code == myCode.uppercased() { return .isYou }
         if blocked.contains(card.code) { return .blocked }
         if let i = friends.firstIndex(where: { $0.id == card.code }) {
+            // A newer share link always replaces the old one; it doesn't count as a change the person sees.
+            if let share = card.shareURL { friends[i].card.shareURL = share }
             guard friends[i].card.name != card.name else { return .alreadyFriends }
             friends[i].card.name = card.name
             return .updatedName

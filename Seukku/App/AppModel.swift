@@ -39,6 +39,11 @@ final class AppModel {
     /// Close friends, added by invite link, QR or holding iPhones together. `-sampleFriends` fills it for design review.
     var friendList = FriendList()
     var closeFriends: [Friend] { friendList.friends }
+    /// iCloud sharing of shows between friends (off until the build is set up for iCloud).
+    var cloudStatus: ShowSync.Status = .off
+    var isSyncing = false
+    @ObservationIgnored let cloud = ShowSync()
+    @ObservationIgnored private let samples = ProcessInfo.processInfo.arguments.contains("-sampleFriends")
 
     private let store = SharedStore.shared
     /// When the app last wrote the snapshot; widget edits newer than this are pulled back in.
@@ -172,6 +177,10 @@ final class AppModel {
         let post = ShowPost(caption: caption, showsStickers: showsStickers, stickerCount: board.layers.count, imageID: imageID)
         shows = ShowFeed.sorted([post] + shows)
         try? store.saveShows(shows.filter { $0.isMine })
+        if cloudStatus == .ready {
+            let code = inviteCode, name = myName
+            Task { try? await cloud.publish(post, myCode: code, myName: name.isEmpty ? "A friend" : name) }
+        }
         return post
     }
 
@@ -179,6 +188,12 @@ final class AppModel {
         guard let i = shows.firstIndex(where: { $0.id == postID }) else { return }
         shows[i].react(from: "You", with: sticker)
         try? store.saveShows(shows.filter { $0.isMine })
+        // Reactions to a friend's show go to iCloud, so they see it.
+        let post = shows[i]
+        if !post.isMine, cloudStatus == .ready {
+            let chosen = post.reaction(from: "You"), code = inviteCode, name = myName
+            Task { try? await cloud.setReaction(chosen, on: post, myCode: code, myName: name.isEmpty ? "A friend" : name) }
+        }
     }
 
     func showImage(_ id: UUID) -> UIImage? {
@@ -209,13 +224,50 @@ final class AppModel {
 
     /// The name friends see (set in Friends → Swaps or Close friends).
     var myName: String { UserDefaults.standard.string(forKey: "swapName") ?? "" }
-    var myCard: FriendCard { FriendCard(code: inviteCode, name: myName) }
+    /// My card, with my iCloud share link once there is one (so friends can see my shows).
+    var myCard: FriendCard {
+        FriendCard(code: inviteCode, name: myName,
+                   shareURL: UserDefaults.standard.string(forKey: "showsShareURL").flatMap(URL.init(string:)))
+    }
 
     @discardableResult
     func addFriend(_ card: FriendCard, via: Friend.Via) -> FriendList.AddResult {
         let result = friendList.add(card, myCode: inviteCode, via: via)
         try? store.saveFriends(friendList)
+        if card.shareURL != nil, ShowSync.isEnabled { Task { await refreshFromCloud() } }
         return result
+    }
+
+    // MARK: iCloud
+
+    /// Makes sure my shows are shared, joins any friend's shows I haven't joined yet, and pulls in their shows
+    /// and their reactions to mine.
+    func refreshFromCloud() async {
+        cloudStatus = await cloud.status()
+        guard cloudStatus == .ready, !isSyncing else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+        do {
+            if UserDefaults.standard.string(forKey: "showsShareURL") == nil, let url = try await cloud.myShareURL() {
+                UserDefaults.standard.set(url.absoluteString, forKey: "showsShareURL")
+            }
+            var joined = Set(UserDefaults.standard.stringArray(forKey: "joinedShares") ?? [])
+            for friend in closeFriends {
+                guard let url = friend.card.shareURL, !joined.contains(url.absoluteString) else { continue }
+                try await cloud.accept(url)
+                joined.insert(url.absoluteString)
+            }
+            UserDefaults.standard.set(Array(joined), forKey: "joinedShares")
+            let fetched = try await cloud.fetchFriends()
+            // Only show people who are still close friends (removed or blocked friends drop out).
+            let codes = Set(closeFriends.map(\.id))
+            let friendPosts = fetched.posts.filter { $0.authorCode.map(codes.contains) ?? false }
+            // Reactions only come from zones I've joined, i.e. from friends.
+            let mine = ShowCloud.merge(fetched.reactionsToMine, into: shows.filter(\.isMine), myCode: inviteCode)
+            shows = ShowFeed.sorted(mine + friendPosts + (samples ? Self.sampleShows() : []))
+        } catch {
+            cloudStatus = .failed(error.localizedDescription)
+        }
     }
 
     func removeFriend(_ code: String) {

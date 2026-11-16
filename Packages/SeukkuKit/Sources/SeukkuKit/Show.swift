@@ -18,6 +18,8 @@ public struct ShowPost: Codable, Hashable, Sendable, Identifiable {
     public var id: UUID
     /// "You" for your own shows, otherwise the friend's name.
     public var author: String
+    /// The author's friend code (set on shows that come from iCloud).
+    public var authorCode: String?
     public var isMine: Bool
     public var date: Date
     public var caption: String
@@ -32,11 +34,12 @@ public struct ShowPost: Codable, Hashable, Sendable, Identifiable {
 
     public static let captionLimit = 60
 
-    public init(id: UUID = UUID(), author: String = "You", isMine: Bool = true, date: Date = .now, caption: String,
+    public init(id: UUID = UUID(), author: String = "You", authorCode: String? = nil, isMine: Bool = true, date: Date = .now, caption: String,
                 showsStickers: Bool = true, stickerCount: Int = 0, imageID: UUID? = nil, tint: String? = nil,
                 reactions: [ShowReaction] = []) {
         self.id = id
         self.author = author
+        self.authorCode = authorCode
         self.isMine = isMine
         self.date = date
         self.caption = String(caption.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.captionLimit))

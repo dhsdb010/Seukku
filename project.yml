@@ -55,6 +55,8 @@ targets:
         NSRemindersFullAccessUsageDescription: Seukku shows today's reminders as a to-do widget on your Lock Screen.
         NSLocalNetworkUsageDescription: Seukku finds a friend's iPhone nearby so you can give each other stickers.
         NSNearbyInteractionUsageDescription: Seukku measures how close a friend's iPhone is, so a sticker is given when you touch the tops together.
+        # iCloud sharing of shows needs a paid team + the iCloud capability first (design/ICLOUD_SHARING.md).
+        SeukkuCloudKitEnabled: false
         NSBonjourServices:
           - _seukku-swap._tcp
           - _seukku-swap._udp
