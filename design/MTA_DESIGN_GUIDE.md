@@ -132,7 +132,72 @@ Corner radii: pills fully rounded; cards 20; tiles 14; route bullets are circles
 
 ---
 
-## 8. Accessibility (the deck includes braille kiosks: treat this as first-class)
+## 8. Stickers and holographic style
+
+The frame is transit-plain; stickers are where the play goes. These rules keep stickers consistent with each other.
+
+### 8.1 Sticker rule grid
+
+Figma: the "Sticker/Rule grid" component, documented in frame A2.
+
+- **Size:** 280 artboard with a 220 sticker in the middle. The 30 pt margin is for the shadow and the peel.
+- **Module:** 20 pt, 11 × 11. The odd count gives a true centre module.
+- **Text position:** the main text is centred on both axes. Rotate only around the centre.
+- **Die-cut edge:** r110, with an 8 pt white cut margin.
+- **Ring text:** on r86, starting at 12 o'clock, evenly spaced.
+- **Safe area:** content stays inside r70, so no more than 140 wide.
+- **Type:** Archivo Black for hero words and ring text, Gaegu for handwriting, Inter for small caps lines.
+- **Clusters:** 64 pt circles with an 8 pt gutter, centred as a group.
+- **Silhouettes:** centred on the subject's main mass.
+- **Regular stickers:** a 6 pt white die-cut edge with rounded joins (never mitred spikes), and a soft shadow at 16% black, y 3, blur 8.
+
+### 8.2 Holographic: "holo frames the print"
+
+Holo is a finish, not a fill. It sits in **one zone** of the sticker, and the printed artwork stays solid and readable. A sticker that is holo all over is not allowed.
+
+**The standard is H2–H4.** They are the only approved holo styles, and their Figma samples are the reference: page "v0.3 MTA · Goals · Stickers", frame "H · Holographic standards". The earlier all-over holo sample (H) was retired on 2026-11-15.
+
+| Style | Holo zone | Print | Use for | Figma |
+|---|---|---|---|---|
+| **H4 · Foil rim** (default) | The die-cut rim, 14 pt, plus the peel | Rich MTA gradients, black or white type | Goal badges and milestones | H4 |
+| **H2 · Glitter edge** | The die-cut margin, as glitter | Flat MTA colours, Gaegu letters | Daily Snap and streak stickers | H2 |
+| **H3 · Holo film + black ink** | The base film, showing through knocked-out letters and the margin | Black ink only | Word stickers and limited drops | H3 |
+
+**Recipes.** These match the H2–H4 samples.
+- **Foil rim (H4):**
+  - Linear silver base `#B9BCC8 → #F2F2F6 → #A9ADBB`.
+  - Angular iridescent layer at 75%: pink `#FF8FD8`, butter `#FFE98F`, mint `#8FFFD0`, sky `#8FCBFF`, lilac `#C29BFF`.
+  - One diagonal white sheen streak (Screen blend, peak 80–85%).
+- **Glitter (H2):**
+  - A silver gradient base, masked to the die-cut.
+  - About 700 dots of 3–9 pt in pastel iridescent colours plus white, at 55–100% opacity.
+- **Film (H3):**
+  - Pearl `#EEF0F5`.
+  - An angular pastel layer at 70%.
+  - One sheen streak.
+- **Print faces:** MTA hues only.
+  - Gradients run diagonally between two related hues, for example Yellow→Obstacle or Lifestyle→Urgent.
+  - Add a soft white radial highlight of 22–28% at the centre.
+- **Glints:** 4-point stars. They sit on the rim or the film, never over text, and there are 7 at most.
+- **Peeled corner (optional, one per sticker):**
+  - On the top-right corner, folded along a 45° line, 80–85 pt.
+  - The flap shows the silver-holo back, with a white fold line at 85% and a drop shadow (x −6, y 8, blur 10).
+
+**Rules**
+1. Keep the holo in one zone. Don't put holo type on a holo base.
+2. Type sits on print or ink and never directly on busy holo. The exception is knocked-out letters on film, which must be Archivo Black at least 60 pt.
+3. Text is centred per §8.1. Contrast between print and type is at least 4.5:1.
+4. Holo is a reward, not decoration:
+   - Foil rim for goals of 30 or more days.
+   - Glitter edge for 7-day streaks.
+   - Film for special drops.
+   - Everyday stickers stay non-holo.
+5. In the app, the sheen streak and glints move with device tilt (CoreMotion, at most ±12°). The print never moves. With Reduce Motion on, the holo stays static.
+6. Show stickers on dark or saturated backgrounds (black, New Blue, slate), not on Off White, so the edge reads.
+
+---
+
+## 9. Accessibility (the deck includes braille kiosks: treat this as first-class)
 
 - Contrast is at least 4.5:1 for text under 18 pt and at least 3:1 for 18 pt+ bold and icons.
 - Touch targets are at least 44 pt. Icon buttons are 48 pt.
@@ -142,7 +207,7 @@ Corner radii: pills fully rounded; cards 20; tiles 14; route bullets are circles
 
 ---
 
-## 9. Migration from the Swiss v0.2 frame
+## 10. Migration from the Swiss v0.2 frame
 
 | Token or rule | v0.2 (Swiss) | MTA rulebook |
 |---|---|---|
@@ -159,7 +224,7 @@ Unchanged: `GridNavBar` behavior (centered title, controls on the margins), flus
 
 ---
 
-## 10. Review checklist
+## 11. Review checklist
 
 - [ ] The Figma frame has the 4-column 30 / 15 grid, and left edges sit at 30 / 119.25 / 208.5 / 297.75.
 - [ ] Only Helvetica Neue (or the Inter stand-in) in the UI. At most 3 styles plus one Display Large number.
@@ -168,3 +233,5 @@ Unchanged: `GridNavBar` behavior (centered title, controls on the margins), flus
 - [ ] Black cards use white text at 4.5:1 or better.
 - [ ] Touch targets are at least 44 pt, and text uses Dynamic Type.
 - [ ] Stickers and templates keep their playful palette; the chrome stays transit-plain.
+- [ ] Stickers sit on the sticker rule grid (§8.1): text centred, white edges with rounded joins.
+- [ ] Holo matches one of the H2–H4 standards: one zone only (rim, glitter edge or film), and the print stays readable (§8.2).

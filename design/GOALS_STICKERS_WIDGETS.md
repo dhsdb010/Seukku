@@ -49,7 +49,7 @@ Set a goal ──▶ pick a badge (style) or snap one ──▶ countdown + chec
 | 3 · Mono die-cut | Vision subject mask → posterize to black → white dilated edge + Archivo Black text | The same pipeline as the snap cutout, with a "mono" filter |
 | 4 · Fruit label | Ellipse + inner keyline + code number + small label, rotated −10° | One per completed day for long goals (calendar posters) |
 | 5 · Route bullet | Circle + bold numeral (MTA) | Milestones, calendar days, widget marks |
-| 6 · Holographic photo | Vision lift + Core Image holo border, sheen, bevel and peeled corner | Prototype: `design/samples/holo-sticker-generator.swift`. In the app, render at 1–2k and animate the sheen with device tilt (CoreMotion) |
+| 6 · Holographic photo | Vision lift + Core Image holo border, sheen, bevel and peeled corner | Prototype: `design/samples/holo-sticker-generator.swift`. In the app, render at 1–2k and animate the sheen with device tilt (CoreMotion) · Finish rules: `MTA_DESIGN_GUIDE.md` §8.2 (holo in one zone) |
 
 Text on a circle needs a small SwiftUI helper (characters placed by angle), so both the Starburst and the Ring seal can share it.
 

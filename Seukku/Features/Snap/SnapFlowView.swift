@@ -17,6 +17,9 @@ struct SnapFlowView: View {
     }
     @State private var showPicker = false
     @State private var cutout: UIImage?
+    @State private var photo: UIImage?
+    @State private var cutoutKind: StickerCutout.Kind?
+    @State private var subjectCount = 0
     @State private var errorText: String?
     @State private var secondsLeft = 5 * 60
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -121,15 +124,36 @@ struct SnapFlowView: View {
         }
     }
 
-    private func makeSticker(from image: UIImage) async {
-        step = .processing
+    /// On-device cutout. It always returns a sticker: an object, a person, straightened paper, or a shape crop.
+    private func makeSticker(from image: UIImage, mode: StickerCutoutService.Mode = .auto) async {
+        photo = image
+        if step != .cutout { step = .processing }   // switching shapes stays on the result screen
         do {
-            cutout = try await StickerCutoutService().makeSticker(from: image)
+            let result = try await StickerCutoutService().cutout(from: image, options: .init(mode: mode))
+            cutout = result.image
+            cutoutKind = result.kind
+            subjectCount = result.subjectCount
+            errorText = nil
             step = .cutout
         } catch {
-            errorText = "Couldn't find one clear object. Try again with a plain background."
+            errorText = "Couldn't read that photo. Try taking it again."
             step = .camera
         }
+    }
+
+    /// One line under the sticker that says how it was made.
+    private var cutoutNote: String? {
+        switch cutoutKind {
+        case .shape(let style): "No clear object, so it's a \(style.displayName.lowercased()) sticker. Pick a shape:"
+        case .document: "Paper spotted. Straightened it for you."
+        case .person, .subject: subjectCount > 1 ? "Found \(subjectCount) things. Used the biggest one." : nil
+        case nil: nil
+        }
+    }
+
+    private var currentShape: StickerShapeStyle? {
+        if case .shape(let style) = cutoutKind { return style }
+        return nil
     }
 
     // MARK: 07 Sticker Cutout
@@ -167,6 +191,19 @@ struct SnapFlowView: View {
                     Label("\(Date.now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())) · Cut out on your phone, never uploaded",
                           systemImage: "lock.fill")
                         .font(.footnote).foregroundStyle(.white.opacity(0.75))
+                    if let cutoutNote {
+                        Text(cutoutNote).font(.footnote).foregroundStyle(.white.opacity(0.9))
+                            .padding(.top, Theme.Space.s8)
+                    }
+                    if let currentShape, let photo {
+                        HStack(spacing: Theme.Space.s8) {
+                            ForEach(StickerShapeStyle.allCases, id: \.self) { style in
+                                ChipView(title: style.displayName, isSelected: style == currentShape) {
+                                    Task { await makeSticker(from: photo, mode: .shape(style)) }
+                                }
+                            }
+                        }
+                    }
                 }
                 .padding(.horizontal, Grid.margin)
 

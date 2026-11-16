@@ -23,3 +23,10 @@ Every sticker uses the "Sticker/Rule grid" component in Figma (page "v0.3 MTA ·
 - The main text is centred on both axes.
 - Ring text sits on r86.
 - Content stays inside the safe area, r70.
+
+## Holographic stickers: standard is H2–H4
+
+- The only approved holo styles are **H2 glitter edge**, **H3 holo film + black ink** and **H4 foil rim** (the default).
+- Holo goes in one zone only. The print stays solid and readable.
+- The full rules are in `design/MTA_DESIGN_GUIDE.md` §8.2.
+- The all-over holo sample (H) was deleted and must not be brought back.
