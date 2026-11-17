@@ -159,6 +159,41 @@ struct PackSheet: View {
     }
 }
 
+/// Any other focus pack: its stickers on a simple sheet, with the same ghosts, numbers and pop-in as the kit.
+struct GridPackSheet: View {
+    var pack: StickerPack
+    var earned: Int
+    @State private var popped = false
+
+    var body: some View {
+        let cols = pack.stickers.count <= 4 ? 2 : 3
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: cols), spacing: 16) {
+            ForEach(Array(pack.stickers.enumerated()), id: \.offset) { i, sticker in
+                let isEarned = i < earned, isNewest = i == earned - 1
+                StickerArtView(art: sticker.art, showsBackground: false)
+                    .aspectRatio(1, contentMode: .fit)
+                    .rotationEffect(.degrees(i.isMultiple(of: 2) ? -6 : 5))
+                    .opacity(isEarned ? 1 : 0.07)
+                    .scaleEffect(isNewest ? (popped ? 1.12 : 0.6) : 1)
+                    .shadow(color: .black.opacity(isNewest ? 0.25 : 0), radius: 12, y: 8)
+                    .overlay {
+                        if !isEarned { Text("\(i + 1)").font(.system(size: 16, weight: .bold)).foregroundStyle(.black.opacity(0.35)) }
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if isNewest {
+                            Text("NEW").font(.system(size: 11, weight: .bold)).foregroundStyle(.white).fixedSize()
+                                .padding(.horizontal, 10).frame(height: 22).background(Capsule().fill(MTA.newBlue))
+                        }
+                    }
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .center)
+        .onAppear { withAnimation(.spring(response: 0.45, dampingFraction: 0.55).delay(0.2)) { popped = true } }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(earned) of \(pack.stickers.count) stickers earned")
+    }
+}
+
 /// G6+: the goal's pack board. With no goal yet it shows the pack you could earn.
 struct PackBoardView: View {
     @Environment(AppModel.self) private var model
@@ -174,7 +209,11 @@ struct PackBoardView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(model.goal.map { "\($0.title) · \(earned) of \(pack.stickers.count) stickers" } ?? "\(pack.title) · earn it by focusing")
                 .mtaLabel().lineLimit(1)
-            PackSheet(earned: earned)
+            Group {
+                // The kit pack uses the Figma sticker-kit layout; other packs a simple sheet.
+                if pack.id == ShopCatalog.focusPacks[0].id { PackSheet(earned: earned) }
+                else { GridPackSheet(pack: pack, earned: earned) }
+            }
                 .padding(16)
                 .background(RoundedRectangle(cornerRadius: MTA.cardRadius).fill(Color(hex: "E9E9E9")))
                 .padding(.top, 12)
@@ -207,6 +246,6 @@ struct PackBoardView: View {
     private func nextLine(_ next: PlannedSession?, pack: StickerPack, earned: Int) -> String {
         guard model.goal != nil else { return "\(pack.stickers.count) stickers · one per planned block" }
         guard let next, earned < pack.stickers.count else { return earned >= pack.stickers.count ? "Pack complete · next blocks give holo copies" : "No blocks left" }
-        return "Next: \(pack.stickers[earned].name) · \(next.start.formatted(.dateTime.weekday(.abbreviated).hour().minute()))"
+        return "Next sticker: “\(pack.stickers[earned].name)” · \(next.start.formatted(.dateTime.weekday(.abbreviated).hour().minute()))"
     }
 }

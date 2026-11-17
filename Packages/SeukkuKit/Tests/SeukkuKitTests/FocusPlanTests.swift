@@ -70,6 +70,7 @@ import Testing
         let s = FocusPlan.suggested(for: goal, from: now, calendar: cal).sessions(calendar: cal)
         #expect(s.count == 3)                                                   // 25 + 10 + 25 + 10 + 25 fits in 115 min
         #expect(s.allSatisfy { $0.end <= goal.deadline })
+        #expect(FocusPlan.suggested(for: goal, from: now, calendar: cal).summary(calendar: cal).hasPrefix("Today · 3 × 25 min from"))
     }
 
     // MARK: Parts

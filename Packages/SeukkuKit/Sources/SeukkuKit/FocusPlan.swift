@@ -106,7 +106,14 @@ public struct FocusPlan: Codable, Hashable, Identifiable, Sendable {
         let blocks = sessionsPerDay > 1 ? "\(sessionsPerDay) × \(length)" : length
         let at = calendar.date(byAdding: .minute, value: startMinute, to: calendar.startOfDay(for: startDay))
             .map { $0.formatted(date: .omitted, time: .shortened) } ?? ""
-        let weeks = max(1, Int((endDay.timeIntervalSince(startDay) / (7 * 86_400)).rounded()))
+        // A plan that ends the day it starts (Today, By an hour) is just "Today".
+        if calendar.isDate(startDay, inSameDayAs: endDay.addingTimeInterval(-1)) { return "Today · \(blocks) from \(at)" }
+        let span = endDay.timeIntervalSince(calendar.startOfDay(for: startDay))
+        if span < 7 * 86_400 {
+            let n = max(1, Int((span / 86_400).rounded()))
+            return "\(days) · \(blocks) at \(at) · \(n == 1 ? "1 day" : "\(n) days")"
+        }
+        let weeks = max(1, Int((span / (7 * 86_400)).rounded()))
         return "\(days) · \(blocks) at \(at) · \(weeks == 1 ? "1 week" : "\(weeks) weeks")"
     }
 

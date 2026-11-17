@@ -77,6 +77,7 @@ The proof is basic geometry. A real collectible needs a modelled `.usdz` asset w
 
 ## 5. Built 2026-11-17
 
+- **Home:** once a goal is saved, a "G" row leads TODAY (next block · stickers so far) and opens the pack board.
 - **Home links:** the D-13 card opens **G1 · New goal**, the streak card opens **G5 · Calendar**, and the Sticker Book row opens **G6 · Pack board**. "All stickers" there leads to the old Sticker Book.
 - **G1 (`GoalSetupView`):**
   - It starts from the countdown as a D-day goal; the horizon chips reset the deadline.

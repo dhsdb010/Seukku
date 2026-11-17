@@ -64,9 +64,14 @@ struct HomeView: View {
                 .padding(.top, 14)
 
                 MTAListCard {
+                    if let goal = model.goal {
+                        // The goal row from the Figma Home ("G"): the next planned block and the pack so far.
+                        MTAListRow(letter: "G", color: MTA.newBlue, title: goal.title,
+                                   subtitle: goalSubtitle, action: openPack)
+                    }
                     TimelineView(.periodic(from: .now, by: 1)) { t in
-                        MTAListRow(letter: "T", color: MTA.newBlue, title: "Focus timer",
-                                   subtitle: focusSubtitle(at: t.date), action: openFocus)
+                        MTAListRow(letter: "T", color: MTA.ink, title: "Focus timer",
+                                   subtitle: focusSubtitle(at: t.date), divider: model.goal != nil, action: openFocus)
                     }
                     MTAListRow(letter: "S", color: MTA.pink, title: "Sticker Book",
                                subtitle: stickerSubtitle, divider: true, action: openPack)
@@ -117,6 +122,16 @@ struct HomeView: View {
         let parts = model.countdown.title.components(separatedBy: " · ")
         guard parts.count > 1 else { return (model.countdown.title, date) }
         return (parts[0], parts.dropFirst().joined(separator: " · ") + " · " + date)
+    }
+
+    private var goalSubtitle: String {
+        let pack = model.goalPack
+        let have = "\(model.packProgress?.collected ?? 0)/\(pack?.stickers.count ?? 0) stickers"
+        guard let next = model.nextPlannedBlock() else { return "Plan done · \(have)" }
+        let when = Calendar.current.isDateInToday(next.start)
+            ? next.start.formatted(date: .omitted, time: .shortened)
+            : next.start.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+        return "Next \(when) · \(have)"
     }
 
     private var stickerSubtitle: String {

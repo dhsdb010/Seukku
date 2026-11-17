@@ -33,9 +33,18 @@ struct RewardPicker: View {
 
 /// The sticker developing during a block, with how far along it is.
 struct RewardProgress: View {
+    @Environment(AppModel.self) private var model
     var session: FocusSession
     var now: Date
     var onDark = false
+
+    /// A planned block develops the goal pack's next sticker: name it, with its number in the pack.
+    private var title: String {
+        let reward = session.reward ?? .default
+        guard session.planned != nil, let pack = model.goalPack, let progress = model.packProgress else { return "\(reward.name) sticker" }
+        let next = progress.next
+        return "“\(pack.stickers[next.index].name)” · \(next.index + 1) of \(pack.stickers.count)\(next.holo ? " holo" : "")"
+    }
 
     var body: some View {
         let reward = session.reward ?? .default
@@ -43,7 +52,7 @@ struct RewardProgress: View {
         HStack(spacing: 10) {
             DevelopingSticker(reward.shape, tint: Theme.tint(reward.tint), developed: developed)
                 .frame(width: 40, height: 40)
-            Text("\(reward.name) sticker · \(Int(developed * 100))% developed")
+            Text("\(title) · \(Int(developed * 100))% developed")
                 .font(.footnote.weight(.medium)).monospacedDigit()
                 .foregroundStyle(onDark ? Color.white.opacity(0.7) : Theme.inkMuted)
         }

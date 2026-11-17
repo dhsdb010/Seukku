@@ -68,7 +68,8 @@ struct GoalSetupView: View {
                     .frame(height: 74)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(daysLeftText).font(.system(size: 26, weight: .bold))
-                        Text(horizon == .tHour ? "HOURS FROM NOW" : "DAYS FROM TODAY").mtaLabel(.white)
+                        Text(horizon == .tHour ? (daysLeftText == "1" ? "HOUR FROM NOW" : "HOURS FROM NOW")
+                             : (daysLeftText == "1" ? "DAY FROM TODAY" : "DAYS FROM TODAY")).mtaLabel(.white)
                     }
                     .foregroundStyle(.white)
                     .padding(12)
@@ -165,7 +166,7 @@ struct GoalSetupView: View {
     }
 
     private var daysLeftText: String {
-        if horizon == .tHour { return "\(max(0, Int(deadline.timeIntervalSinceNow / 3600)))" }
+        if horizon == .tHour { return "\(max(0, Int((deadline.timeIntervalSinceNow / 3600).rounded())))" }
         let cal = Calendar.current
         return "\(max(0, cal.dateComponents([.day], from: cal.startOfDay(for: .now), to: cal.startOfDay(for: deadline)).day ?? 0))"
     }
