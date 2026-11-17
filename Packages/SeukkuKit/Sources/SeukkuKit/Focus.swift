@@ -16,7 +16,7 @@ public enum FocusStyle: String, Codable, CaseIterable, Sendable {
     /// The face the user picked last. Kept in the App Group so the Lock Screen widget starts the same face.
     public static let defaultsKey = "focusStyle"
     public static var preferred: FocusStyle {
-        UserDefaults(suiteName: SharedStore.appGroupID)?.string(forKey: defaultsKey).flatMap(FocusStyle.init(rawValue:)) ?? .disc
+        UserDefaults(suiteName: SharedStore.appGroupID)?.string(forKey: defaultsKey).flatMap(FocusStyle.init(rawValue:)) ?? .ruler
     }
 }
 
@@ -31,14 +31,17 @@ public struct FocusSession: Codable, Hashable, Sendable, Identifiable {
     public var endedEarlyAt: Date?
     /// True once the focus stamp has been added to the Sticker Book (it's only ever given once).
     public var isRewarded: Bool
+    /// The sticker this block develops (nil in sessions saved before rewards, which use the default).
+    public var reward: FocusReward?
 
-    public init(id: UUID = UUID(), startDate: Date = .now, minutes: Int, style: FocusStyle = .disc) {
+    public init(id: UUID = UUID(), startDate: Date = .now, minutes: Int, style: FocusStyle = .disc, reward: FocusReward? = nil) {
         self.id = id
         self.startDate = startDate
         self.endDate = startDate.addingTimeInterval(TimeInterval(FocusDial.clampSession(minutes) * 60))
         self.style = style
         self.endedEarlyAt = nil
         self.isRewarded = false
+        self.reward = reward
     }
 
     public var minutes: Int { Int((endDate.timeIntervalSince(startDate) / 60).rounded()) }
@@ -117,6 +120,13 @@ public enum FocusDial {
     /// Sample D's ruler: dragging left moves later minutes under the pointer. `pointsPerMinute` is the tick spacing.
     public static func minutes(rulerStart start: Int, dragX dx: Double, pointsPerMinute: Double) -> Int {
         clamp(Int((Double(start) - dx / pointsPerMinute).rounded()))
+    }
+
+    /// B's seconds hand as a fraction of a turn: seconds passed in the current minute, in whole seconds
+    /// (so it lands on a tick and turns clockwise while the time left counts down).
+    public static func secondsHandFraction(remaining: TimeInterval) -> Double {
+        let left = Int(remaining.rounded(.up))
+        return Double((60 - left % 60) % 60) / 60
     }
 
     public enum Tick: Equatable, Sendable { case none, minute, fiveMinute, endStop }

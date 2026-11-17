@@ -37,7 +37,7 @@ struct SeukkuApp: App {
 /// Which screen to open. `-screen <name>` launch argument jumps straight to one
 /// (used to compare each screen against its Figma frame in the Simulator).
 enum Route: String, Hashable, CaseIterable {
-    case home, studio, templates, countdown, camera, cutout, stickerBook, sync, focus, friends, show, closeFriends, shop
+    case home, studio, templates, countdown, camera, cutout, stickerBook, sync, focus, friends, show, closeFriends, shop, focusSheet
 }
 
 struct RootView: View {
@@ -53,6 +53,9 @@ struct RootView: View {
     @State private var path: [Route] = []
     @State private var cover: Cover?
     @State private var syncOpen = false
+    @State private var focusSheet = false
+    /// Set when the half-sheet started a block, so the timer screen opens once the sheet is gone.
+    @State private var focusStarted = false
     /// An invite link that was just opened (seukku://invite?c=…&n=…).
     @State private var invite: FriendCard?
 
@@ -64,7 +67,10 @@ struct RootView: View {
                 openStickerBook: { path.append(.stickerBook) },
                 openCamera: { cover = .snap(startAtCutout: false) },
                 openSync: { syncOpen = true },
-                openFocus: { cover = .focus },
+                openFocus: {
+                    // A running block opens the timer; otherwise the compact ruler half-sheet.
+                    if model.focus?.isRunning() == true { cover = .focus } else { focusSheet = true }
+                },
                 openFriends: { path.append(.friends) },
                 openShop: { path.append(.shop) }
             )
@@ -91,6 +97,11 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: $syncOpen) { SyncOnboardingView() }
+        .sheet(isPresented: $focusSheet, onDismiss: {
+            if focusStarted { focusStarted = false; cover = .focus }
+        }) {
+            FocusQuickSheet { focusStarted = true; focusSheet = false }
+        }
         .sheet(item: $invite) { card in
             FriendAddedView(card: card, via: .link) { invite = nil }
                 .background(Theme.studioBackground.ignoresSafeArea())
@@ -122,6 +133,7 @@ struct RootView: View {
         case .show: path = [.friends, .show]
         case .closeFriends: path = [.friends, .closeFriends]
         case .shop: path = [.shop]
+        case .focusSheet: focusSheet = true
         }
     }
 }

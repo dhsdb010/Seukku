@@ -82,6 +82,8 @@ struct StickerBookView: View {
             Group {
                 if let id = st.imageID, let image = model.stickerImage(id) {
                     Image(uiImage: image).resizable().scaledToFit()
+                } else if st.developed < 1 || st.holo {
+                    DevelopingSticker(st.shape, tint: Theme.tint(st.tint), developed: st.developed, holo: st.holo)
                 } else {
                     StickerView(st.shape, tint: Theme.tint(st.tint))
                 }

@@ -113,3 +113,12 @@ import Testing
         #expect(FocusStyle.ruler.displayName == "Ruler")
     }
 }
+
+@Suite struct SecondsHandTests {
+    @Test func turnsClockwiseInWholeSeconds() {
+        #expect(FocusDial.secondsHandFraction(remaining: 25 * 60) == 0)          // on the minute: at 12
+        #expect(FocusDial.secondsHandFraction(remaining: 25 * 60 - 1) == 1.0 / 60)  // a second later: one tick right
+        #expect(FocusDial.secondsHandFraction(remaining: 24 * 60 + 45) == 15.0 / 60) // 15 s passed: at 3
+        #expect(FocusDial.secondsHandFraction(remaining: 24 * 60 + 44.4) == 15.0 / 60) // still on a tick mid-second
+    }
+}

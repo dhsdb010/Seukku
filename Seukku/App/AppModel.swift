@@ -16,6 +16,10 @@ struct CollectedSticker: Identifiable, Hashable {
     var imageID: UUID? = nil
     /// Set when a friend gave you this sticker.
     var fromName: String? = nil
+    /// Focus stickers develop while you focus: below 1 the block ended early and it stopped there.
+    var developed: Double = 1
+    /// A finished focus sticker carries the holo foil rim.
+    var holo = false
 }
 
 /// App-wide state. MVP keeps it in memory + App Group JSON; SwiftData arrives with the Sticker Book persistence task.
@@ -319,8 +323,9 @@ final class AppModel {
     /// Re-reads the session: it may have been started or ended from the Lock Screen.
     func refreshFocus() { focus = store.loadFocus() }
 
-    func startFocus(minutes: Int, style: FocusStyle = .disc) async {
-        focus = await FocusController.start(minutes: minutes, style: style)
+    func startFocus(minutes: Int, style: FocusStyle = .ruler, reward: FocusReward = .preferred) async {
+        reward.savePreferred()
+        focus = await FocusController.start(minutes: minutes, style: style, reward: reward)
         WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -335,19 +340,33 @@ final class AppModel {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
-    /// Gives the focus stamp once per finished block. Returns true when a new stamp was added.
+    /// Gives the block's sticker once (design/FOCUS_TIMER.md §13.3): the full holo sticker for a finished
+    /// block, a half-developed one for a block ended early after 5+ minutes, or nothing.
+    /// Returns nil when there was nothing to claim (still running, or already given).
     @discardableResult
-    func claimFocusStamp(now: Date = .now) -> Bool {
+    func claimFocusReward(now: Date = .now) -> FocusReward.Outcome? {
         refreshFocus()
-        guard var session = focus, session.isComplete(at: now), !session.isRewarded else { return false }
+        guard var session = focus, !session.isRewarded,
+              session.isComplete(at: now) || session.endedEarlyAt != nil else { return nil }
+        let fullToday = stickers.filter { $0.holo && Calendar.current.isDate($0.date, inSameDayAs: now) }.count
+        let outcome = FocusReward.outcome(for: session, at: now, fullToday: fullToday)
         session.isRewarded = true
         try? store.saveFocus(session)
         focus = session
-        stickers.insert(CollectedSticker(shape: .star, tint: "FF0000", date: now,
-                                         prompt: "Focus · \(session.minutes) min"), at: 0)
-        Task { await FocusController.finishIfDue(now: now) }
+        switch outcome {
+        case .full(let r):
+            stickers.insert(CollectedSticker(shape: r.shape, tint: r.tint, date: now,
+                                             prompt: "Focus · \(session.minutes) min", holo: true), at: 0)
+        case .unfinished(let r, let developed):
+            let spent = Int((session.endedEarlyAt ?? now).timeIntervalSince(session.startDate) / 60)
+            stickers.insert(CollectedSticker(shape: r.shape, tint: r.tint, date: now,
+                                             prompt: "Focus · \(spent) of \(session.minutes) min", developed: developed), at: 0)
+        case .nothing:
+            break
+        }
+        if session.isComplete(at: now) { Task { await FocusController.finishIfDue(now: now) } }
         WidgetCenter.shared.reloadAllTimelines()
-        return true
+        return outcome
     }
 
     static let sampleBoard = Board(name: "Exam week", templateID: "exam-countdown", layers: [

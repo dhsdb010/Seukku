@@ -70,7 +70,7 @@ struct StartFocusIntent: LiveActivityIntent {
     init(minutes: Int) { self.minutes = minutes }
 
     func perform() async throws -> some IntentResult {
-        await FocusController.start(minutes: minutes, style: .preferred)
+        await FocusController.start(minutes: minutes, style: .preferred, reward: .preferred)
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }
@@ -98,8 +98,8 @@ enum FocusController {
     static let doneNotificationID = "focus-done"
 
     @discardableResult
-    static func start(minutes: Int, style: FocusStyle = .disc, now: Date = .now) async -> FocusSession {
-        let session = FocusSession(startDate: now, minutes: minutes, style: style)
+    static func start(minutes: Int, style: FocusStyle = .disc, reward: FocusReward? = nil, now: Date = .now) async -> FocusSession {
+        let session = FocusSession(startDate: now, minutes: minutes, style: style, reward: reward)
         try? SharedStore.shared.saveFocus(session)
         await scheduleDoneNotification(for: session)
         #if canImport(ActivityKit)

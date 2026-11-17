@@ -230,10 +230,12 @@ struct SegmentLandscapeView: View {
     var now: Date
     var color: Color
     var brightness: Double
+    /// The new time while the ruler is being swiped.
+    var override: TimeInterval? = nil
 
     var body: some View {
         GeometryReader { g in
-            let clock = SegmentClock.text(seconds: session.remaining(at: now))
+            let clock = SegmentClock.text(seconds: override ?? session.remaining(at: now))
             let size = SegmentDigits.size
             let scale = min((g.size.width - 144) / size.width, g.size.height * 0.62 / size.height)   // 72 pt each side clears the Dynamic Island
             ZStack {
@@ -261,12 +263,12 @@ struct SegmentLandscapeView: View {
 }
 
 /// Shows its content in landscape inside the portrait-only app: the content is laid out sideways and
-/// turned a quarter turn to match how the phone is held. The app itself never rotates, so the screens
-/// underneath (Home) keep their portrait layout.
+/// turned a quarter turn (`angle` 90 = top of the phone on the left, −90 = on the right). The app itself
+/// never rotates, so the screens underneath (Home) keep their portrait layout.
 struct Sideways<Content: View>: View {
     var enabled: Bool
+    var angle: Double = 90
     @ViewBuilder var content: Content
-    @State private var angle: Double = 90   // phone turned left (top of the phone on the left)
 
     var body: some View {
         if enabled {
@@ -275,28 +277,10 @@ struct Sideways<Content: View>: View {
                     .frame(width: g.size.height, height: g.size.width)
                     .rotationEffect(.degrees(angle))
                     .frame(width: g.size.width, height: g.size.height)
-                    .animation(.easeInOut(duration: 0.3), value: angle)
             }
             .ignoresSafeArea()
-            .onAppear {
-                UIDevice.current.beginGeneratingDeviceOrientationNotifications()
-                follow(UIDevice.current.orientation)
-            }
-            .onDisappear { UIDevice.current.endGeneratingDeviceOrientationNotifications() }
-            .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
-                follow(UIDevice.current.orientation)
-            }
         } else {
             content
-        }
-    }
-
-    /// Flat or portrait keeps the last landscape side.
-    private func follow(_ o: UIDeviceOrientation) {
-        switch o {
-        case .landscapeLeft: angle = 90
-        case .landscapeRight: angle = -90
-        default: break
         }
     }
 }

@@ -230,3 +230,75 @@ FF3 also adds the hi-fi frames that were missing:
 - Done with the focus stamp.
 
 Its set screens show the face picker, matching the app.
+
+## 12. Focus v2: ruler first, swipe the look (built 2026-11-16)
+
+| Where | What it does |
+|---|---|
+| Home → Focus timer | A **half-sheet** with the compact ruler band (Figma "D · Ruler band · compact"). Swipe to set, then press **Start focus**. The sheet closes and the timer screen opens. If a block is already running, the timer screen opens straight away. |
+| Set screen | **Only the ruler** (D is the default way to set the time). The face chips and presets are gone. |
+| Running | **Only the time.** The ruler face shows it at 120 pt (200 pt in landscape). |
+| Swipe left/right | Changes the look: Ruler → Disc → Clock → Segment. It's saved as the default for next time, and the Lock Screen widget uses it too. |
+| Tap | Shows the page dots, the **ruler** (swipe it to set a new time left) and **End focus early** (tap twice). They **hide again after 10 s**, counting from the last touch. |
+| Turn the phone | Any look turns to landscape (drawn sideways; the app stays portrait, so Home is never affected). Segment fills the screen. |
+
+Parked: C2's control panels (brightness and colour) are no longer on the set screen. The code is kept for the day/night mode below.
+
+## 13. Ideas (not built)
+
+### 13.1 Day / night mode
+
+| | Day | Night |
+|---|---|---|
+| When | From sunrise, or when the system is in light mode | From sunset, or system dark mode. Optionally "always at night while charging", like StandBy |
+| Background | Off White F5F5F5 | Pure black (OLED pixels off, less glow in a dark room) |
+| Time colour | Orange FF6B00 (Ruler) / face colours | **Red only**, dimmed to about 30–40% (§10). Red keeps night vision and doesn't wake a sleeping roommate |
+| Ruler | Orange ticks on black | Red ticks, and only the 5-minute ticks |
+| Segment | Chosen colour | Red, with brightness capped. C2's BRIGHT and COLOR come back here as night settings |
+| Motion | Smooth glide | No animation; the time changes once a minute (no seconds) to cut light flicker |
+
+The rule: night mode never adds colour, it only takes it away. A small sun/moon toggle sits in the controls, set to Auto by default.
+
+### 13.2 Hours and seconds on the ruler
+
+- **Hours:** past 60 the ruler keeps going, but the spacing halves and the labels read **1h, 1h15, 1h30…** up to 2 h (the block limit). Pinching the band could switch between a minute scale (0–60) and an hour scale (0–2 h).
+- **Seconds:** only for short timers (under 5 min, for example a breathing break). Long-press the band to switch to a fine scale with a tick every 5 s. Normal focus doesn't need seconds.
+- **Time display:** stays "MM:SS" under 100 min and switches to "H:MM" above it (`SegmentClock` already does this).
+
+### 13.3 Rewards: what counts as focusing, and which sticker
+
+**We can't prove someone focused, so the reward is for showing up honestly, not for proof.** The rules keep gaming boring:
+
+1. **A stamp needs a finished block.** Running the block to the end gives the stamp; ending early gives none, and no guilt copy either (N0).
+2. **Minimum 10 minutes.** Shorter blocks still run, but give no sticker.
+3. **Bigger blocks, bigger stamps, with a daily cap.** For example: 10–24 min = small stamp, 25–49 = standard, 50+ = big. At most 4 stamps a day, so a 2-hour "focus while asleep" earns the same as a real day.
+4. **Leaving the app is OK.** You might be studying on paper. Optional honesty signals for a bonus, never a punishment:
+   - Screen Time: the blocked apps weren't opened during the block (DeviceActivity can report this once blocking is built).
+   - The phone stayed face-down or in StandBy (the Live Activity was the last thing on screen).
+   - Changing the time left with the ruler midway is fine, but the stamp uses the time actually spent.
+5. **Streaks are forgiving.** One skip day per week doesn't break a focus streak.
+
+**Which sticker?** The best options:
+- **Pick your reward before you start (recommended).** On the set screen or half-sheet, a small "Working for: ⭐" slot. The chosen sticker **develops like an instant photo** as the block runs (blank → outline → colour → holo rim at the end). Ending early leaves an "unfinished" sticker in the book, half-developed, kept as a memory rather than a penalty.
+- **Goal-themed stamps.** Tie the stamp to the countdown: while "Final exam · Calculus" is the goal, stamps are exam-themed (A+, pencil, D-13 star). This is a natural link to the countdown and goals.
+- **Collect-to-unlock.** Every 5 stamps unlocks a holo version (H4 foil rim is the default; §8.2 holo rules), and every 25 unlocks a rare sticker. That gives a reason to keep going without paying.
+- **Artist reward packs (ties to the Shop).** Artists can offer "focus reward" packs where one sticker is unlocked per finished block. The artist gets exposure, and the user can buy the rest of the pack. The ads in the Shop could promote these.
+- **Shareable proof.** Each focus stamp records the date and minutes (like the sticker pass), so a friend's Show can display "3 × 50 min this week" honestly.
+
+To decide next: which of the sticker options to build first. The develop-as-you-focus sticker plus goal-themed stamps fits Seukku's 다꾸 identity best.
+
+**Built 2026-11-16: develop-as-you-focus** (`SeukkuKit/FocusReward.swift`, tested in `FocusRewardTests`).
+- "Working for" on the set screen and the half-sheet picks a star, heart, cloud or mug. The choice is kept for next time, and widget starts use it too.
+- **Stages** (share of the block passed):
+  - 0–25%: a dashed blank;
+  - 25–50%: an outline;
+  - 50–100%: the colour fills in;
+  - done: full colour with the H4 holo foil rim.
+- The running controls (tap) show the sticker and "NN% developed".
+- **Rules** (`FocusReward.outcome`):
+  - A finished block of 10 min or more gives the full holo sticker. There's a cap of 4 a day; after that, blocks still count but give no new sticker.
+  - Ending early after 5 min or more keeps the sticker as far as it developed. Anything shorter gives nothing, with no guilt copy.
+- The Sticker Book draws focus stickers at their stage (`CollectedSticker.developed`, `.holo`).
+- **Not yet:** goal-themed stamps, collect-to-unlock, artist reward packs, and showing the developing sticker in the Live Activity.
+
+**Fix 2026-11-16:** B's seconds hand now counts the seconds that have passed. It turns clockwise and steps one tick per second; before, it ran backwards and stopped between ticks.

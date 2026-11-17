@@ -16,6 +16,8 @@ enum RulerMetrics {
 struct RulerBand: View {
     var value: Double
     var color: Color = FocusFaceColor.orange
+    /// false inside the compact band, which draws one frame around the ruler and its bottom row.
+    var framed = true
 
     var body: some View {
         Canvas { ctx, size in
@@ -43,8 +45,77 @@ struct RulerBand: View {
             ctx.fill(tri, with: .color(color))
         }
         .frame(height: RulerMetrics.bandHeight)
-        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(FocusFaceColor.deviceBlack))
+        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(framed ? FocusFaceColor.deviceBlack : .clear))
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+    }
+}
+
+/// D's compact band (Figma "D · Ruler band · compact"): the ruler, then "Start focus" and the time in one frame.
+struct CompactRulerBand: View {
+    @Binding var minutes: Int
+    var starting = false
+    var onStart: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            RulerBand(value: Double(minutes), framed: false)
+                .rulerControl($minutes)
+            HStack(alignment: .center) {
+                Button(action: onStart) {
+                    Text(starting ? "Starting…" : "Start focus")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(FocusFaceColor.orange)
+                        .padding(.horizontal, 16).frame(height: 32)
+                        .background(Capsule().fill(Color(hex: "3A2A20")))
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(starting)
+                Spacer()
+                Text("\(minutes):00")
+                    .font(.focusNumber(30)).tracking(-0.3).monospacedDigit()
+                    .foregroundStyle(FocusFaceColor.orange)
+                    .contentTransition(.numericText())
+                    .accessibilityLabel("\(minutes) minutes")
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 10)
+        }
+        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(FocusFaceColor.deviceBlack))
+    }
+}
+
+/// Home → Focus: a half-sheet with the compact band. Start runs the block and opens the timer screen.
+struct FocusQuickSheet: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(FocusStyle.defaultsKey, store: UserDefaults(suiteName: SharedStore.appGroupID))
+    private var style: FocusStyle = .ruler
+    @State private var minutes = 25
+    @State private var starting = false
+    @State private var reward = FocusReward.preferred
+    var onStarted: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Focus").font(.headline).foregroundStyle(.white).accessibilityAddTraits(.isHeader)
+            CompactRulerBand(minutes: $minutes, starting: starting) {
+                starting = true
+                Task {
+                    await model.startFocus(minutes: minutes, style: style, reward: reward)
+                    onStarted()
+                }
+            }
+            .sensoryFeedback(.success, trigger: starting) { _, s in s }
+            RewardPicker(selection: $reward, onDark: true)
+            Text("Swipe to set the time. The sticker develops while you focus.")
+                .font(.footnote).foregroundStyle(.white.opacity(0.6))
+        }
+        .padding(.horizontal, MTA.margin)
+        .padding(.top, 24)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .presentationDetents([.height(310)])
+        .presentationBackground(.black)
+        .presentationDragIndicator(.visible)
     }
 }
 
