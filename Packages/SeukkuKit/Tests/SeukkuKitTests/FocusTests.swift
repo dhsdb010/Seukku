@@ -99,3 +99,17 @@ import Testing
         #expect(FocusDial.clamp(90) == 60)
     }
 }
+
+@Suite struct RulerTests {
+    @Test func draggingLeftAddsMinutes() {
+        #expect(FocusDial.minutes(rulerStart: 25, dragX: -11.6 * 6, pointsPerMinute: 11.6) == 31)
+        #expect(FocusDial.minutes(rulerStart: 25, dragX: 11.6 * 5, pointsPerMinute: 11.6) == 20)
+        #expect(FocusDial.minutes(rulerStart: 25, dragX: 3, pointsPerMinute: 11.6) == 25)       // under half a tick
+    }
+
+    @Test func stopsAtTheEnds() {
+        #expect(FocusDial.minutes(rulerStart: 58, dragX: -500, pointsPerMinute: 11.6) == 60)
+        #expect(FocusDial.minutes(rulerStart: 3, dragX: 500, pointsPerMinute: 11.6) == 1)
+        #expect(FocusStyle.ruler.displayName == "Ruler")
+    }
+}

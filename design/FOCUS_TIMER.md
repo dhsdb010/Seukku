@@ -185,8 +185,26 @@ Connected to the app through the same pieces the countdown uses:
     - The mode slide (BRIGHT · TIME · COLOR) picks what the green 0 → 1 knob sets.
     - MIN +1 and HOUR +1 add time. Hold to repeat. A block can be up to 2 h; the knobs still stop at 60.
   - The colour and brightness are kept in the App Group.
-  - While a block runs there's **no knob**. The phone turns to landscape (`Orientation`), and the whole screen is the display, as in the frame "C · Segment — StandBy".
-  - Tap to show "End focus early". The app goes back to portrait when the block ends.
+  - While a block runs there's **no knob**. The display is drawn sideways and fills the screen, as in the frame "C · Segment — StandBy".
+    - It's turned to match how the phone is held (`Sideways` in `SegmentPanels.swift`).
+    - The app itself stays portrait. Truly rotating it left Home laid out in landscape after the block.
+  - Tap to show "End focus early", then tap it again within 5 s to end. A system dialog would appear in portrait across the sideways display.
+
+**Set screen grid** (2026-11-16): the set screen uses the MTA grid (4 columns, 30 margins, 15 gutters).
+- The close glyph and the chips start on the margin.
+- The face is centred between the chips and the readout.
+- The number takes columns 1–2 and the hint columns 3–4, centred on each other.
+- Each preset fills one column.
+
+**D · Ruler** (Figma "D · Ruler (sample)" and the component "Focus/Ruler band"). It's built as the fourth face, in `RulerFace.swift`.
+- **The band:** black, 76 pt tall, with orange minute ticks 11.6 pt apart, fading toward both ends.
+  - The numbers sit above the ticks with a 6 pt gap, and a fixed pointer sits below.
+  - A taller tick marks every 5 minutes.
+- **Set screen:** a big orange time and "MIN : SEC" above the band, the hint below it, then the presets. Everything sits on the centre axis.
+  - Dragging left adds minutes (`FocusDial.minutes(rulerStart:dragX:pointsPerMinute:)`).
+  - The haptics match the knobs: a tick each minute, a firmer one every 5, and a rigid stop at 1 and 60.
+- **Running:** the band glides as the time runs down. A real swipe (more than 6 pt) sets a new time left.
+- **Not built yet:** the compact version, with "Start focus" and the time inside the band, for a half-sheet.
 - All three faces use the same knob rules (`KnobControl` in `FocusFaces.swift`), so the haptics and the "turn to change the time" behaviour match.
 
 **Not in Phase 1:**

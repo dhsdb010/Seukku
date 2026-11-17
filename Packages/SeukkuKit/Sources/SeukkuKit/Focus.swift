@@ -2,13 +2,14 @@ import Foundation
 
 /// Which face the focus timer uses (design/FOCUS_TIMER.md): A disc, B square clock, C segment.
 public enum FocusStyle: String, Codable, CaseIterable, Sendable {
-    case disc, square, segment
+    case disc, square, segment, ruler
 
     public var displayName: String {
         switch self {
         case .disc: "Disc"
         case .square: "Clock"
         case .segment: "Segment"
+        case .ruler: "Ruler"
         }
     }
 
@@ -113,6 +114,11 @@ public enum FocusDial {
     }
 
     /// The haptic a minute change should give: a firmer tick every 5 minutes, a rigid stop at the ends.
+    /// Sample D's ruler: dragging left moves later minutes under the pointer. `pointsPerMinute` is the tick spacing.
+    public static func minutes(rulerStart start: Int, dragX dx: Double, pointsPerMinute: Double) -> Int {
+        clamp(Int((Double(start) - dx / pointsPerMinute).rounded()))
+    }
+
     public enum Tick: Equatable, Sendable { case none, minute, fiveMinute, endStop }
 
     public static func tick(from old: Int, to new: Int) -> Tick {

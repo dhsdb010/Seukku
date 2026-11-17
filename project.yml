@@ -48,8 +48,6 @@ targets:
           UIColorName: StudioBackground
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-          - UIInterfaceOrientationLandscapeLeft
-          - UIInterfaceOrientationLandscapeRight
         NSSupportsLiveActivities: true
         NSCameraUsageDescription: Seukku uses the camera for your Daily Snap so it can turn an object into a sticker.
         NSPhotoLibraryUsageDescription: Pick a photo to place on your Lock Screen design or turn into a sticker.

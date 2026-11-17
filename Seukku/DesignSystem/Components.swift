@@ -134,6 +134,8 @@ struct GhostButton: View {
 struct ChipView: View {
     var title: String
     var isSelected = false
+    /// Stretch to the width it's given (one grid column), so the chip's edges sit on the grid.
+    var fills = false
     var action: () -> Void = {}
 
     var body: some View {
@@ -142,7 +144,7 @@ struct ChipView: View {
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(isSelected ? .white : Theme.ink)
                 .padding(.horizontal, 12)
-                .frame(minHeight: 36)
+                .frame(maxWidth: fills ? .infinity : nil, minHeight: 36)
                 .background(Capsule().fill(isSelected ? Theme.ink : Theme.surface))
                 .overlay(Capsule().stroke(isSelected ? .clear : Theme.line, lineWidth: 1))
                 .padding(.vertical, 4)
