@@ -92,7 +92,7 @@ struct StudioView: View {
             defer { applying = false }
             WallpaperRenderer.renderAndSave(model: model)
             model.publishToWidgets()
-            model.lastSynced = .now
+            model.markApplied()
             dismiss()
             onApply()
         }

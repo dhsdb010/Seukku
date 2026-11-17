@@ -27,6 +27,7 @@ struct SeukkuApp: App {
             // Bring in to-dos checked on the Lock Screen, push them to Reminders, then refresh widgets.
             model.pullWidgetChanges()
             model.refreshFocus()
+            model.refreshSyncState()
             Task { await FocusController.finishIfDue() }
             Task { await CalendarSnapshotService.refresh(model: model) }
         }
@@ -82,7 +83,7 @@ struct RootView: View {
             case .studio(let showTemplates):
                 StudioView(showTemplatesOnAppear: showTemplates, onApply: { syncOpen = true })
             case .snap(let startAtCutout):
-                SnapFlowView(startAtCutout: startAtCutout)
+                SnapFlowView(startAtCutout: startAtCutout) { path = [.stickerBook] }
             case .focus:
                 FocusView()
             }

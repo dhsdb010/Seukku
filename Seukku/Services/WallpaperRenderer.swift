@@ -35,6 +35,8 @@ struct GetWallpaperImageIntent: AppIntent {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw IntentError.noWallpaperYet
         }
+        // The Shortcut is about to set this as the Lock Screen: that's what "Synced" means on Home.
+        UserDefaults(suiteName: SharedStore.appGroupID)?.set(Date(), forKey: "wallpaperFetchedAt")
         return .result(value: IntentFile(fileURL: url, filename: "seukku-wallpaper.png", type: .png))
     }
 

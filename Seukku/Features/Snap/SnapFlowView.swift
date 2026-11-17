@@ -9,11 +9,14 @@ struct SnapFlowView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     var startAtCutout = false
+    /// Called after "Save to Sticker Book", so the flow ends on the Sticker Book (wireflow lane C).
+    var onSavedToBook: (() -> Void)? = nil
 
     @State private var step: Step
 
-    init(startAtCutout: Bool = false) {
+    init(startAtCutout: Bool = false, onSavedToBook: (() -> Void)? = nil) {
         self.startAtCutout = startAtCutout
+        self.onSavedToBook = onSavedToBook
         _step = State(initialValue: startAtCutout ? .cutout : .camera)
     }
     @State private var showPicker = false
@@ -58,11 +61,14 @@ struct SnapFlowView: View {
         }
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
+            // Show "Cutting it out…" straight away: loading a full-size photo can take several seconds.
+            step = .processing
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
                     await makeSticker(from: image)
                 } else {
                     errorText = "Couldn't open that photo. Try another one."
+                    step = .camera
                 }
                 photoItem = nil
             }
@@ -281,6 +287,7 @@ struct SnapFlowView: View {
         }
         model.publishToWidgets()
         dismiss()
+        if !place { onSavedToBook?() }
     }
 }
 

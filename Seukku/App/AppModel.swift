@@ -31,7 +31,10 @@ final class AppModel {
     var showsCountdownRing = true
     var showsLiveActivity = true
     var showsInlineDate = false
+    /// When the Shortcut last fetched the wallpaper (i.e. the Lock Screen really changed).
     var lastSynced: Date?
+    /// When Apply last saved a design (it reaches the Lock Screen only once the Shortcut runs).
+    var lastApplied: Date?
     /// The current or last focus block (shared with the widget button and Live Activity).
     var focus: FocusSession?
     /// Shows of your Lock Screen and your close friends' (newest first).
@@ -67,7 +70,7 @@ final class AppModel {
             CollectedSticker(shape: item.0, tint: i == 0 ? "snapBlue" : item.0.defaultTintName,
                              date: cal.date(byAdding: .day, value: -(i + 1), to: .now)!, prompt: item.1)
         }
-        lastSynced = cal.date(bySettingHour: 8, minute: 2, second: 0, of: .now)
+        refreshSyncState()
         focus = store.loadFocus()
         shows = store.loadShows()
         friendList = store.loadFriends()
@@ -118,9 +121,15 @@ final class AppModel {
                 imageCache[id] = image
             }
         }
-        let alreadySnappedToday = stickers.contains { Calendar.current.isDate($0.date, inSameDayAs: now) }
+        // The streak counts days, not snaps. The last snap day is saved, because stickers themselves
+        // aren't kept between launches yet and the streak is: without it a relaunch would count today twice.
+        let defaults = UserDefaults(suiteName: SharedStore.appGroupID)
+        let lastSnapDay = defaults?.object(forKey: "lastSnapDay") as? Date
+        let alreadySnappedToday = lastSnapDay.map { Calendar.current.isDate($0, inSameDayAs: now) } ?? false
+            || stickers.contains { $0.fromName == nil && $0.imageID != nil && Calendar.current.isDate($0.date, inSameDayAs: now) }
         stickers.insert(CollectedSticker(shape: .mug, tint: "snapBlue", date: now, prompt: prompt, imageID: imageID), at: 0)
         if !alreadySnappedToday { snapStreak += 1 }
+        defaults?.set(now, forKey: "lastSnapDay")
         return imageID
     }
 
@@ -130,6 +139,22 @@ final class AppModel {
         let image = UIImage(contentsOfFile: store.stickerURL(id).path)
         imageCache[id] = image
         return image
+    }
+
+    // MARK: Lock Screen sync
+
+    static let wallpaperFetchedKey = "wallpaperFetchedAt"
+    static let wallpaperAppliedKey = "wallpaperAppliedAt"
+
+    func refreshSyncState() {
+        let defaults = UserDefaults(suiteName: SharedStore.appGroupID)
+        lastSynced = defaults?.object(forKey: Self.wallpaperFetchedKey) as? Date
+        lastApplied = defaults?.object(forKey: Self.wallpaperAppliedKey) as? Date
+    }
+
+    func markApplied(now: Date = .now) {
+        UserDefaults(suiteName: SharedStore.appGroupID)?.set(now, forKey: Self.wallpaperAppliedKey)
+        lastApplied = now
     }
 
     // MARK: Swap
@@ -206,7 +231,7 @@ final class AppModel {
     /// Your Lock Screen as friends will see it: wallpaper, stickers and the clock and widgets.
     func renderLockScreen() -> UIImage? {
         let size = SafeZones.referenceSize
-        let renderer = ImageRenderer(content: LockScreenView().environment(self).frame(width: size.width, height: size.height))
+        let renderer = ImageRenderer(content: LockScreenView(now: .now).environment(self).frame(width: size.width, height: size.height))
         renderer.scale = 2
         return renderer.uiImage
     }

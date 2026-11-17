@@ -106,8 +106,13 @@ struct HomeView: View {
         return "\(h(s.windowStartMinute))–\(h(s.windowEndMinute)) \(pm)"
     }
 
+    /// "Synced" only once the Shortcut has put the design on the Lock Screen.
     private var syncedLabel: String {
-        guard let d = model.lastSynced else { return "Not synced yet" }
-        return "Synced \(d.formatted(date: .omitted, time: .shortened))"
+        let time: (Date) -> String = { $0.formatted(date: .omitted, time: .shortened) }
+        if let applied = model.lastApplied, applied > (model.lastSynced ?? .distantPast) {
+            return "Saved \(time(applied)) · not on Lock Screen yet"
+        }
+        if let synced = model.lastSynced { return "Synced \(time(synced))" }
+        return "Not on your Lock Screen yet"
     }
 }

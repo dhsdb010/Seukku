@@ -12,7 +12,8 @@ struct LockScreenView: View {
     var selection: Binding<UUID?>? = nil
     /// Set while a sticker is being dragged; zone labels only appear then (quiet canvas otherwise).
     var isDragging: Binding<Bool>? = nil
-    var now: Date = .now
+    /// Fixed time (snapshots). Nil = live: the preview clock ticks every minute.
+    var now: Date? = nil
 
     var body: some View {
         GeometryReader { geo in
@@ -28,7 +29,13 @@ struct LockScreenView: View {
                                     isSelected: selection?.wrappedValue == layer.id,
                                     selection: selection, isDragging: isDragging)
                 }
-                if showsSystemLayer { systemLayer(s: s, width: geo.size.width) }
+                if showsSystemLayer {
+                    if let now {
+                        systemLayer(s: s, width: geo.size.width, now: now)
+                    } else {
+                        TimelineView(.everyMinute) { ctx in systemLayer(s: s, width: geo.size.width, now: ctx.date) }
+                    }
+                }
                 if showsSafeZones { safeZones(size: geo.size, s: s) }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -37,7 +44,7 @@ struct LockScreenView: View {
         .aspectRatio(SafeZones.referenceSize.width / SafeZones.referenceSize.height, contentMode: .fit)
     }
 
-    @ViewBuilder private func systemLayer(s: CGFloat, width: CGFloat) -> some View {
+    @ViewBuilder private func systemLayer(s: CGFloat, width: CGFloat, now: Date) -> some View {
         let c = model.countdown
         VStack(spacing: 0) {
             Text(model.showsInlineDate
