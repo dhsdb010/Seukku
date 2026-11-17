@@ -34,7 +34,7 @@ public struct FocusSession: Codable, Hashable, Sendable, Identifiable {
     public init(id: UUID = UUID(), startDate: Date = .now, minutes: Int, style: FocusStyle = .disc) {
         self.id = id
         self.startDate = startDate
-        self.endDate = startDate.addingTimeInterval(TimeInterval(FocusDial.clamp(minutes) * 60))
+        self.endDate = startDate.addingTimeInterval(TimeInterval(FocusDial.clampSession(minutes) * 60))
         self.style = style
         self.endedEarlyAt = nil
         self.isRewarded = false
@@ -47,7 +47,7 @@ public struct FocusSession: Codable, Hashable, Sendable, Identifiable {
 
     /// Turning the knob while it runs: the block now ends `minutes` from now (1–60).
     public mutating func setRemaining(minutes: Int, now: Date = .now) {
-        endDate = now.addingTimeInterval(TimeInterval(FocusDial.clamp(minutes) * 60))
+        endDate = now.addingTimeInterval(TimeInterval(FocusDial.clampSession(minutes) * 60))
     }
 
     public func remaining(at now: Date = .now) -> TimeInterval {
@@ -74,6 +74,10 @@ public enum FocusDial {
     public static let presets = [15, 25, 45, 60]
 
     public static func clamp(_ minutes: Int) -> Int { min(range.upperBound, max(range.lowerBound, minutes)) }
+
+    /// A block can be longer than one knob turn: C2's HOUR +1 button goes up to 2 hours.
+    public static let sessionRange = 1...120
+    public static func clampSession(_ minutes: Int) -> Int { min(sessionRange.upperBound, max(sessionRange.lowerBound, minutes)) }
 
     /// Clockwise angle from 12 o'clock, in degrees (0..<360), for a point relative to the dial centre.
     public static func angle(dx: Double, dy: Double) -> Double {
@@ -122,4 +126,19 @@ public extension SharedStore {
     var focusURL: URL { rootURL.appendingPathComponent("focus-session.json") }
     func loadFocus() -> FocusSession? { read(FocusSession.self, from: focusURL) }
     func saveFocus(_ session: FocusSession) throws { try write(session, to: focusURL) }
+}
+
+/// Text for the 4-digit segment display: "MM:SS" under 100 minutes, otherwise "HH:MM".
+public enum SegmentClock {
+    public enum Unit: String, Sendable { case minSec = "MIN : SEC", hourMin = "HR : MIN" }
+
+    public static func text(seconds interval: TimeInterval) -> (text: String, unit: Unit) {
+        let s = max(0, Int(interval.rounded(.up)))
+        if s < 100 * 60 { return (String(format: "%02d:%02d", s / 60, s % 60), .minSec) }
+        let m = (s + 59) / 60
+        return (String(format: "%02d:%02d", m / 60, m % 60), .hourMin)
+    }
+
+    /// The set screen shows whole minutes.
+    public static func text(minutes: Int) -> (text: String, unit: Unit) { text(seconds: TimeInterval(minutes * 60)) }
 }

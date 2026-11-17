@@ -30,13 +30,14 @@ import Testing
         s.setRemaining(minutes: 30, now: now)
         #expect(s.remaining(at: now) == 30 * 60)
         #expect(s.isRunning(at: now))
-        s.setRemaining(minutes: 90, now: now)           // clamped to the 60 end stop
-        #expect(s.remaining(at: now) == 60 * 60)
+        s.setRemaining(minutes: 150, now: now)          // clamped to the 2 h block limit (C2's HOUR +1)
+        #expect(s.remaining(at: now) == 120 * 60)
     }
 
     @Test func minutesAreClamped() {
         #expect(FocusSession(startDate: t0, minutes: 0).minutes == 1)
-        #expect(FocusSession(startDate: t0, minutes: 90).minutes == 60)
+        #expect(FocusSession(startDate: t0, minutes: 90).minutes == 90)
+        #expect(FocusSession(startDate: t0, minutes: 200).minutes == 120)
     }
 
     @Test func angleIsClockwiseFromTwelve() {
@@ -80,5 +81,21 @@ import Testing
         let s = FocusSession(startDate: t0, minutes: 45)
         try store.saveFocus(s)
         #expect(store.loadFocus() == s)
+    }
+}
+
+@Suite struct SegmentClockTests {
+    @Test func fourDigits() {
+        #expect(SegmentClock.text(minutes: 25).text == "25:00")
+        #expect(SegmentClock.text(seconds: 8 * 60 + 5).text == "08:05")
+        #expect(SegmentClock.text(seconds: 99 * 60).unit == .minSec)
+        #expect(SegmentClock.text(minutes: 120) == ("02:00", .hourMin))
+        #expect(SegmentClock.text(seconds: 100 * 60 + 1).text == "01:41")   // rounds up, never shows less than is left
+    }
+
+    @Test func blocksCanRunTwoHoursButTheKnobStopsAtSixty() {
+        let s = FocusSession(startDate: Date(timeIntervalSince1970: 0), minutes: 150)
+        #expect(s.remaining(at: s.startDate) == 120 * 60)
+        #expect(FocusDial.clamp(90) == 60)
     }
 }

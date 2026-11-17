@@ -180,7 +180,13 @@ Connected to the app through the same pieces the countdown uses:
 **Faces B and C** (added 2026-11-16): the set screen has a Disc / Clock / Segment picker (chips under the title).
 - The picked face is remembered in the App Group, and the Lock Screen widget starts with it too.
 - **B · Clock:** the orange square body. A white hand and a darker sector show the minutes left, and a thin hand sweeps the seconds. You turn it around the face.
-- **C · Segment:** the green 7-segment display, with the orange knob on a 270° scale (0 at lower left, 30 at the top, 60 at lower right).
+- **C · Segment** is built as **C2** (updated 2026-11-16).
+  - The set screen has the display and two panels:
+    - The mode slide (BRIGHT · TIME · COLOR) picks what the green 0 → 1 knob sets.
+    - MIN +1 and HOUR +1 add time. Hold to repeat. A block can be up to 2 h; the knobs still stop at 60.
+  - The colour and brightness are kept in the App Group.
+  - While a block runs there's **no knob**. The phone turns to landscape (`Orientation`), and the whole screen is the display, as in the frame "C · Segment — StandBy".
+  - Tap to show "End focus early". The app goes back to portrait when the block ends.
 - All three faces use the same knob rules (`KnobControl` in `FocusFaces.swift`), so the haptics and the "turn to change the time" behaviour match.
 
 **Not in Phase 1:**

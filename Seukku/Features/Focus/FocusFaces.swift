@@ -222,26 +222,35 @@ struct SquareClockFace: View {
 
 // MARK: - C · Segment display
 
-/// Black device with a green 7-segment "MM:SS" (342 × 200 in Figma). Unlit segments stay faintly visible.
+/// C2's display settings: segment colour (green, white, orange, red) and brightness. Kept in the App Group.
+enum SegmentLook {
+    static let colorKey = "segmentColor", brightnessKey = "segmentBrightness"
+    static let colors: [Color] = [FocusFaceColor.segmentGreen, .white, FocusFaceColor.orange, Color(hex: "FF0000")]
+    static let colorNames = ["Green", "White", "Orange", "Red"]
+    static let minBrightness = 0.15
+
+    static func color(_ index: Int) -> Color { colors[max(0, min(colors.count - 1, index))] }
+}
+
+/// Black device with a 7-segment "MM:SS" (342 × 200 in Figma). Unlit segments stay faintly visible.
 struct SegmentDevice: View {
     var text: String     // "25:00"
+    var unit: String = "MIN"
+    var color: Color = FocusFaceColor.segmentGreen
+    var brightness: Double = 1
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                ForEach(Array(text.enumerated()), id: \.offset) { _, ch in
-                    if ch == ":" { SegmentColon() } else { SegmentDigit(digit: ch.wholeNumberValue ?? 8) }
-                }
-            }
-            .padding(.horizontal, 20)
-            .frame(maxWidth: .infinity, minHeight: 130)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(FocusFaceColor.displayBlack))
-            .padding([.horizontal, .top], 16)
+            SegmentDigits(text: text, color: color, brightness: brightness)
+                .padding(.horizontal, 20)
+                .frame(maxWidth: .infinity, minHeight: 130)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(FocusFaceColor.displayBlack))
+                .padding([.horizontal, .top], 16)
 
             HStack {
                 Text("FOCUS").foregroundStyle(.white.opacity(0.55))
                 Spacer()
-                Text("MIN").foregroundStyle(FocusFaceColor.segmentGreen)
+                Text(unit).foregroundStyle(color.opacity(max(0.5, brightness)))
             }
             .font(.system(size: 10, weight: .bold)).tracking(1.2)
             .padding(.horizontal, 16)
@@ -255,8 +264,26 @@ struct SegmentDevice: View {
     }
 }
 
+/// The row of digits and the colon (257 × 86 at scale 1).
+struct SegmentDigits: View {
+    var text: String
+    var color: Color = FocusFaceColor.segmentGreen
+    var brightness: Double = 1
+    static let size = CGSize(width: 257, height: 86)
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(Array(text.enumerated()), id: \.offset) { _, ch in
+                if ch == ":" { SegmentColon(color: color) } else { SegmentDigit(digit: ch.wholeNumberValue ?? 8, color: color) }
+            }
+        }
+        .opacity(brightness)
+    }
+}
+
 private struct SegmentDigit: View {
     var digit: Int
+    var color: Color
     // Segments a b c d e f g (top, top-right, bottom-right, bottom, bottom-left, top-left, middle).
     private static let lit: [Int: Set<Character>] = [
         0: ["a", "b", "c", "d", "e", "f"], 1: ["b", "c"], 2: ["a", "b", "g", "e", "d"], 3: ["a", "b", "g", "c", "d"],
@@ -282,60 +309,21 @@ private struct SegmentDigit: View {
     private func seg(_ id: Character, _ on: Set<Character>, x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat) -> some View {
         let isOn = on.contains(id)
         return RoundedRectangle(cornerRadius: 3)
-            .fill(FocusFaceColor.segmentGreen.opacity(isOn ? 1 : 0.07))
-            .shadow(color: FocusFaceColor.segmentGreen.opacity(isOn ? 0.6 : 0), radius: 4)
+            .fill(color.opacity(isOn ? 1 : 0.07))
+            .shadow(color: color.opacity(isOn ? 0.6 : 0), radius: 4)
             .frame(width: w, height: h)
             .offset(x: x, y: y)
     }
 }
 
 private struct SegmentColon: View {
+    var color: Color
     var body: some View {
         VStack(spacing: 26) {
             ForEach(0..<2, id: \.self) { _ in
-                RoundedRectangle(cornerRadius: 2).fill(FocusFaceColor.segmentGreen).frame(width: 9, height: 9)
-                    .shadow(color: FocusFaceColor.segmentGreen.opacity(0.6), radius: 4)
+                RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 9, height: 9)
+                    .shadow(color: color.opacity(0.6), radius: 4)
             }
         }
-    }
-}
-
-/// C's big orange knob on a 270° scale: 0 at the lower left, 30 at the top, 60 at the lower right.
-struct SweepKnob: View {
-    var minutes: Int
-
-    var body: some View {
-        GeometryReader { geo in
-            let side = min(geo.size.width, geo.size.height)
-            let k = side / 240
-            let c = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
-            ZStack {
-                ForEach(0...60, id: \.self) { m in
-                    let isMajor = m % 15 == 0
-                    let len = (isMajor ? 10 : 5) * k
-                    Capsule().fill(FocusPalette.ink.opacity(isMajor ? 1 : 0.45))
-                        .frame(width: isMajor ? 2 : 1, height: len)
-                        .offset(y: -(118 * k - len / 2))
-                        .rotationEffect(.degrees(FocusDial.sweepAngle(forMinutes: m == 0 ? 1 : m) - (m == 0 ? 4.5 : 0)))
-                }
-                ForEach([0, 30, 60], id: \.self) { m in
-                    let a = (m == 0 ? -135 : FocusDial.sweepAngle(forMinutes: m)) * .pi / 180
-                    Text("\(m)").font(.system(size: 11 * k, weight: .medium)).foregroundStyle(FocusPalette.ink)
-                        .position(x: c.x + 132 * k * sin(a), y: c.y - 132 * k * cos(a) + (m == 30 ? -8 : 8) * k)
-                }
-                Circle()
-                    .fill(RadialGradient(colors: [FocusFaceColor.orange, FocusFaceColor.orangeDeep],
-                                         center: .center, startRadius: 0, endRadius: 75 * k))
-                    .overlay(Circle().stroke(.black.opacity(0.1), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.28), radius: 10 * k, y: 6 * k)
-                    .frame(width: 150 * k, height: 150 * k)
-                Circle().fill(.white).frame(width: 9 * k, height: 9 * k)
-                    .offset(y: -58 * k)
-                    .rotationEffect(.degrees(FocusDial.sweepAngle(forMinutes: minutes)))
-                    .animation(.easeOut(duration: 0.12), value: minutes)
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-        }
-        .aspectRatio(1, contentMode: .fit)
     }
 }

@@ -12,6 +12,8 @@ struct FocusView: View {
     private var style: FocusStyle = .disc
     @State private var minutes = 25
     @State private var showDone = false
+    @AppStorage(SegmentLook.colorKey, store: UserDefaults(suiteName: SharedStore.appGroupID)) private var segmentColor = 0
+    @AppStorage(SegmentLook.brightnessKey, store: UserDefaults(suiteName: SharedStore.appGroupID)) private var segmentBrightness = 1.0
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
@@ -64,15 +66,18 @@ struct FocusView: View {
 
             Spacer(minLength: Theme.Space.s8)
 
-            readout
+            // C2's panels set the time (and colour, brightness); the other faces use the readout and presets.
+            if style != .segment {
+                readout
 
-            HStack(spacing: Grid.gutter) {
-                ForEach(FocusDial.presets, id: \.self) { preset in
-                    ChipView(title: "\(preset)", isSelected: preset == minutes) { minutes = preset }
-                        .frame(maxWidth: .infinity)
+                HStack(spacing: Grid.gutter) {
+                    ForEach(FocusDial.presets, id: \.self) { preset in
+                        ChipView(title: "\(preset)", isSelected: preset == minutes) { minutes = preset }
+                            .frame(maxWidth: .infinity)
+                    }
                 }
+                .padding(.top, Theme.Space.s8)
             }
-            .padding(.top, Theme.Space.s8)
 
             PrimaryButton(title: "Start focus", fill: Theme.snapBlue) {
                 Task { await model.startFocus(minutes: minutes, style: style) }
@@ -95,11 +100,11 @@ struct FocusView: View {
                 .focusKnob($minutes)
                 .frame(maxWidth: 342)
         case .segment:
-            VStack(spacing: Theme.Space.s16) {
-                SegmentDevice(text: String(format: "%02d:00", minutes))
-                SweepKnob(minutes: minutes)
-                    .focusKnob($minutes, mapping: .sweep)
-                    .frame(width: 220, height: 220)
+            let clock = SegmentClock.text(minutes: minutes)
+            VStack(spacing: Theme.Space.s12) {
+                SegmentDevice(text: clock.text, unit: clock.unit == .minSec ? "MIN" : "HR",
+                              color: SegmentLook.color(segmentColor), brightness: segmentBrightness)
+                SegmentControlPanels(minutes: $minutes, colorIndex: $segmentColor, brightness: $segmentBrightness)
             }
         }
     }
@@ -124,8 +129,7 @@ struct FocusView: View {
                 hint("Long hand = minutes left. Turn it around the face, with a tick each minute.")
             }
         case .segment:
-            hint("Turn the knob to set. One tick per minute, a firmer one every 5.")
-                .frame(maxWidth: .infinity, alignment: .center)
+            EmptyView()
         }
     }
 
@@ -136,8 +140,9 @@ struct FocusView: View {
 
 // MARK: - Timer only (running)
 
-/// Only the timer, centred (Figma "A/B/C · Timer only"). Turning the knob sets a new time left;
-/// a tap shows "End focus early".
+/// Only the timer, centred (Figma "A/B · Timer only"); turning the face sets a new time left.
+/// Segment turns the phone sideways and fills the screen (Figma "C · Segment — StandBy"), with no knob.
+/// A tap shows "End focus early".
 struct FocusRunningView: View {
     @Environment(AppModel.self) private var model
     var session: FocusSession
@@ -147,6 +152,10 @@ struct FocusRunningView: View {
     @State private var confirmEnd = false
     /// Minutes under the finger while the knob is being turned; nil when it's just running.
     @State private var turning: Int?
+    @AppStorage(SegmentLook.colorKey, store: UserDefaults(suiteName: SharedStore.appGroupID)) private var segmentColor = 0
+    @AppStorage(SegmentLook.brightnessKey, store: UserDefaults(suiteName: SharedStore.appGroupID)) private var segmentBrightness = 1.0
+
+    private var isSegment: Bool { session.style == .segment }
 
     /// The knob reads the minutes left; turning it sets a new time left (it doesn't restart the block).
     private var knob: Binding<Int> {
@@ -165,26 +174,40 @@ struct FocusRunningView: View {
 
     var body: some View {
         ZStack {
-            FocusPalette.face.ignoresSafeArea()
+            (isSegment ? Color.black : FocusPalette.face).ignoresSafeArea()
             runningFace
 
             if showsControls {
                 VStack(spacing: Theme.Space.s8) {
                     Spacer()
                     Text("\(FocusSession.clockText(session.remaining(at: now))) left · ends \(session.endDate.formatted(date: .omitted, time: .shortened))")
-                        .font(.footnote.weight(.medium)).monospacedDigit().foregroundStyle(Theme.inkMuted)
-                    GhostButton(title: "End focus early") { confirmEnd = true }
+                        .font(.footnote.weight(.medium)).monospacedDigit()
+                        .foregroundStyle(isSegment ? Color.white.opacity(0.6) : Theme.inkMuted)
+                    GhostButton(title: "End focus early", onDark: isSegment) { confirmEnd = true }
+                        .frame(maxWidth: isSegment ? 320 : .infinity)
                 }
                 .padding(.horizontal, Grid.margin)
                 .padding(.bottom, Theme.Space.s8)
+                .frame(maxWidth: .infinity)
+                .background(alignment: .bottom) {
+                    if isSegment { LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom).frame(height: 160).ignoresSafeArea() }
+                }
                 .transition(.opacity)
             }
         }
+        .statusBarHidden(isSegment)
+        .persistentSystemOverlays(isSegment ? .hidden : .automatic)
         .contentShape(Rectangle())
         .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { showsControls.toggle() } }
         .toolbar(.hidden, for: .navigationBar)
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
+            if isSegment { Orientation.lockLandscape(true) }
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+            if isSegment { Orientation.lockLandscape(false) }
+        }
         .confirmationDialog("End this focus now?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("End focus", role: .destructive) { Task { await model.endFocusEarly() } }
             Button("Keep going", role: .cancel) {}
@@ -203,21 +226,10 @@ struct FocusRunningView: View {
                 .focusKnob(knob, dragThreshold: 6, onCommit: commit)
                 .padding(.horizontal, 30)
         case .segment:
-            VStack(spacing: Theme.Space.s24) {
-                SegmentDevice(text: turning.map { String(format: "%02d:00", $0) }
-                              ?? FocusSession.clockText(session.remaining(at: now)).leftPadded())
-                SweepKnob(minutes: knob.wrappedValue)
-                    .focusKnob(knob, mapping: .sweep, dragThreshold: 6, onCommit: commit)
-                    .frame(width: 200, height: 200)
-            }
-            .padding(.horizontal, 30)
+            // No knob while it runs: the whole (landscape) screen is the display. Tap for "End focus early".
+            SegmentLandscapeView(session: session, now: now, color: SegmentLook.color(segmentColor), brightness: segmentBrightness)
         }
     }
-}
-
-private extension String {
-    /// "8:05" → "08:05", so the segment display always shows four digits.
-    func leftPadded() -> String { count == 4 ? "0" + self : self }
 }
 
 // MARK: - Done
