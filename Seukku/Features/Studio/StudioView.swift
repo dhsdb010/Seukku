@@ -1,7 +1,8 @@
 import SwiftUI
 import SeukkuKit
 
-/// 02 Lock Screen Studio — free-form canvas with safe-zone guides and the bottom toolbar.
+/// 02 Studio: v0.5 MTA (Figma "v0.5 MTA", frame "02 Studio"). Free canvas with safe-zone guides,
+/// one black hint pill, and a 6-tool bar.
 struct StudioView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -12,49 +13,57 @@ struct StudioView: View {
     @State private var sheet: StudioSheet?
     @State private var applying = false
     @State private var isDragging = false
+    @AppStorage("studioGestureHintSeen") private var hintSeen = false
 
     enum StudioSheet: String, Identifiable {
-        case templates, stickers, text, layers
+        case templates, stickers, text, widgets, layers
         var id: String { rawValue }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            GridNavBar(title: "Studio") {
-                NavIconButton(systemImage: "xmark", label: "Close Studio") { dismiss() }
-            } trailing: {
-                NavTextButton(title: applying ? "Applying…" : "Apply", action: apply)
+            HStack {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 18, weight: .medium)).foregroundStyle(MTA.ink)
+                        .frame(width: 44, height: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close Studio")
+                Spacer()
+                MTALinkButton(title: applying ? "Applying…" : "Apply", action: apply)
                     .disabled(applying)
             }
+            .overlay {
+                Text("Studio").font(.system(size: 18, weight: .bold)).foregroundStyle(MTA.ink)
+                    .accessibilityAddTraits(.isHeader).allowsHitTesting(false)
+            }
+            .padding(.horizontal, MTA.margin)
 
             LockScreenView(showsSafeZones: true, selection: $selection, isDragging: $isDragging)
-                .clipShape(RoundedRectangle(cornerRadius: 28))
-                .shadow(color: Theme.ink.opacity(0.18), radius: 12, y: 8)
-                .padding(.horizontal, 44)
-                .padding(.top, 8)
-                .frame(maxHeight: .infinity)
-                .overlay(alignment: .bottom) { zoneWarning }
+                .clipShape(RoundedRectangle(cornerRadius: 35))
+                .padding(.horizontal, 56)
+                .padding(.top, 10)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .overlay(alignment: .bottom) { hint.padding(.horizontal, MTA.margin).padding(.bottom, 12) }
 
-            // 5 equal cells spanning grid columns 1–6 (24 pt margins). Widgets live in Countdown, not here.
             HStack(spacing: 0) {
-                ToolButton(title: "Templates", systemImage: "square.grid.2x2") { sheet = .templates }
-                ToolButton(title: "Stickers", systemImage: "seal") { sheet = .stickers }
-                ToolButton(title: "Photo", systemImage: "photo") { model.addLayer(.photo(assetName: nil, caption: "add a caption"), width: 0.37) }
-                ToolButton(title: "Text", systemImage: "textformat") { sheet = .text }
-                ToolButton(title: "Layers", systemImage: "square.3.layers.3d") { sheet = .layers }
+                MTAToolButton(title: "Templates", systemImage: "square.grid.2x2") { sheet = .templates }
+                MTAToolButton(title: "Stickers", systemImage: "doc") { sheet = .stickers }
+                MTAToolButton(title: "Photos", systemImage: "photo") { model.addLayer(.photo(assetName: nil, caption: "add a caption"), width: 0.37) }
+                MTAToolButton(title: "Text", systemImage: "textformat") { sheet = .text }
+                MTAToolButton(title: "Widgets", systemImage: "clock") { sheet = .widgets }
+                MTAToolButton(title: "Layers", systemImage: "square.3.layers.3d") { sheet = .layers }
             }
-            .padding(.horizontal, Theme.Space.s8)
-            .padding(.vertical, Theme.Space.s4)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.lg).fill(Theme.surface))
-            .padding(.horizontal, Theme.Space.s24)
-            .padding(.bottom, Theme.Space.s4)
+            .padding(.horizontal, MTA.margin)
+            .padding(.bottom, 4)
         }
-        .background(Theme.studioBackground.ignoresSafeArea())
+        .background(MTA.offWhite.ignoresSafeArea())
         .sheet(item: $sheet) { which in
             switch which {
             case .templates: TemplatesSheet().presentationDetents([.medium, .large])
             case .stickers: StickerPickerSheet { kind in model.addLayer(kind, width: 0.24); sheet = nil }.presentationDetents([.medium])
             case .text: WordPickerSheet { word in model.addLayer(.word(word), width: 0.5); sheet = nil }.presentationDetents([.medium])
+            case .widgets: WidgetsSheet().presentationDetents([.medium])
             case .layers: LayersSheet(selection: $selection).presentationDetents([.medium, .large])
             }
         }
@@ -66,23 +75,22 @@ struct StudioView: View {
         }
     }
 
-    /// Warns when the selected item covers the clock or widgets (they would hide it on the real Lock Screen).
-    @ViewBuilder private var zoneWarning: some View {
+    /// One black pill under the canvas: a safe-zone warning wins; otherwise the gesture hint until it's dismissed.
+    @ViewBuilder private var hint: some View {
         if let id = selection, let layer = model.board.layers.first(where: { $0.id == id }),
            let zone = SafeZones.overlaps(layer.normalizedFrame()).first, zone != .liveActivity || model.showsLiveActivity {
-            Button {
+            MTAHintPill(message: "Covers the \(zone == .clock ? "clock" : zone == .widgets ? "widgets" : "Live Activity")",
+                        actionTitle: "Move it", systemImage: "exclamationmark.triangle.fill") {
                 if let i = model.board.layers.firstIndex(where: { $0.id == id }) {
                     withAnimation(.snappy) { model.board.layers[i].center = SafeZones.nudgedOutOfClock(layer.normalizedFrame()) }
                 }
-            } label: {
-                Label("Covers the \(zone == .clock ? "clock" : zone == .widgets ? "widgets" : "Live Activity") · Move it", systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(Capsule().fill(Theme.butter))
-                    .foregroundStyle(Theme.ink)
             }
-            .padding(.bottom, 12)
             .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if !hintSeen {
+            MTAHintPill(message: "Pinch to resize · twist to rotate", actionTitle: "Got it") {
+                withAnimation(.snappy) { hintSeen = true }
+            }
+            .transition(.opacity)
         }
     }
 
@@ -244,5 +252,28 @@ struct LayersSheet: View {
             .navigationTitle("Layers")
             .toolbar { EditButton() }
         }
+    }
+}
+
+/// Widgets: what the Lock Screen shows besides stickers.
+struct WidgetsSheet: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        @Bindable var model = model
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Widgets").font(.system(size: 22, weight: .bold))
+            Toggle(isOn: $model.showsLiveActivity) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Countdown Live Activity").font(.system(size: 16, weight: .semibold))
+                    Text("\(model.countdown.title) · \(model.countdown.dLabel()). Keeps its zone clear.")
+                        .font(.system(size: 14)).foregroundStyle(MTA.inkSoft)
+                }
+            }
+            .tint(MTA.newBlue)
+            Text("Widget slots under the clock are set on the Lock Screen itself (long-press, Customize). Studio keeps that zone clear.")
+                .font(.system(size: 14)).foregroundStyle(MTA.inkSoft)
+            Spacer()
+        }
+        .padding(MTA.margin)
     }
 }

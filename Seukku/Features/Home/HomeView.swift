@@ -1,9 +1,9 @@
 import SwiftUI
 import SeukkuKit
 
-/// 01 Home — Swiss layout (Figma "v0.2 Proposals", frame C):
-/// Display title at column 1, preview on columns 1–4, big numbers on columns 5–6,
-/// a rule with the sync status, then one full-width primary action.
+/// 01 Home: v0.5 MTA (Figma page "v0.5 MTA", frame "01 Home").
+/// Title, sync label, Lock preview (cols 1–2) beside two black stat cards (cols 3–4),
+/// the TODAY list, and one New Blue action.
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     var openStudio: () -> Void
@@ -13,90 +13,121 @@ struct HomeView: View {
     var openSync: () -> Void
     var openFocus: () -> Void
     var openFriends: () -> Void
+    var openShop: () -> Void
+    @State private var previewHeight: CGFloat = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Seukku").font(.swissDisplay).foregroundStyle(Theme.ink)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                NavIconButton(systemImage: "person.2", label: "Friends' shows", action: openFriends)
-                NavIconButton(systemImage: "book.closed", label: "Sticker Book", edge: .trailing, action: openStickerBook)
-            }
-            .padding(.top, Theme.Space.s8)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                header
 
-            HStack(alignment: .top, spacing: Grid.gutter) {
-                Button(action: openStudio) {
-                    LockScreenView()
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.lg))
+                Text(syncedLabel).mtaLabel().padding(.top, 18)
+
+                HStack(alignment: .top, spacing: MTA.gutter) {
+                    Button(action: openStudio) {
+                        LockScreenView()
+                            .clipShape(RoundedRectangle(cornerRadius: MTA.cardRadius))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Your Lock Screen. Opens Studio.")
+                    .containerRelativeFrame(.horizontal) { w, _ in MTA.span(2, in: w) }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { previewHeight = $0 }
+
+                    VStack(spacing: 16) {
+                        Button(action: openCountdown) {
+                            MTAStatCard(letter: "D", color: MTA.red, value: model.countdown.dLabel(),
+                                        label: countdownParts.label, subline: countdownParts.subline)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Edit countdown")
+
+                        Button(action: openCamera) {
+                            MTAStatCard(letter: "S", color: MTA.pink, value: "\(model.snapStreak)",
+                                        label: "Day streak", subline: "Next Snap \(snapWindow)")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Open Daily Snap")
+                    }
+                    .frame(height: previewHeight > 0 ? previewHeight : nil)
+                    .containerRelativeFrame(.horizontal) { w, _ in MTA.span(2, in: w) }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Active Lock Screen preview. Opens Studio.")
-                .containerRelativeFrame(.horizontal) { w, _ in Grid.span(4, in: w) }
+                .padding(.top, 10)
 
-                stats
-                    .containerRelativeFrame(.horizontal) { w, _ in Grid.span(2, in: w) }
-            }
-            .padding(.top, Theme.Space.s16)
-
-            Rectangle().fill(Theme.line).frame(height: 1).padding(.top, Theme.Space.s24)
-
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(syncedLabel).swissLabel()
-                    Text("\(model.countdown.title) · \(model.countdown.targetDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))")
-                        .swissLabel()
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Today").mtaLabel()
+                    Spacer()
+                    MTALinkButton(title: "Edit countdown", action: openCountdown)
                 }
-                Spacer(minLength: Theme.Space.s16)
-                NavTextButton(title: "Sync now", action: openSync)
+                .padding(.top, 14)
+
+                MTAListCard {
+                    TimelineView(.periodic(from: .now, by: 1)) { t in
+                        MTAListRow(letter: "T", color: MTA.newBlue, title: "Focus timer",
+                                   subtitle: focusSubtitle(at: t.date), action: openFocus)
+                    }
+                    MTAListRow(letter: "S", color: MTA.pink, title: "Sticker Book",
+                               subtitle: stickerSubtitle, divider: true, action: openStickerBook)
+                    MTAListRow(letter: "F", color: MTA.yellow, letterColor: MTA.ink, title: "Friends",
+                               subtitle: "Shows from close friends", divider: true, action: openFriends)
+                    MTAListRow(letter: "M", color: MTA.ink, title: "Sticker Shop",
+                               subtitle: "Stickers and packs from artists", divider: true, action: openShop)
+                }
             }
-            .padding(.top, Theme.Space.s12)
-
-            Spacer(minLength: Theme.Space.s16)
-
-            PrimaryButton(title: "Edit in Studio", action: openStudio)
-                .padding(.bottom, Theme.Space.s8)
+            .padding(.horizontal, MTA.margin)
+            .padding(.bottom, 24)
         }
-        .padding(.horizontal, Grid.margin)
-        .background(Theme.studioBackground.ignoresSafeArea())
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom) {
+            MTAPrimaryButton(title: "Edit in Studio", action: openStudio)
+                .padding(.horizontal, MTA.margin)
+                .padding(.bottom, 8)
+                .background(MTA.offWhite)
+        }
+        .background(MTA.offWhite.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
     }
 
-    /// Columns 5–6: the numbers are the design (one pink accent: countdown progress).
-    private var stats: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s24) {
-            Button(action: openCountdown) {
-                StatBlock(label: "Countdown", value: "\(max(0, model.countdown.daysLeft()))", unit: "days left") {
-                    ProgressRule(progress: model.countdown.progress())
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Edit countdown")
-
-            Button(action: openCamera) {
-                StatBlock(label: "Daily Snap", value: "\(model.snapStreak)", unit: "day streak")
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Open camera")
-
-            Button(action: openFocus) {
-                TimelineView(.periodic(from: .now, by: 1)) { t in
-                    if let s = model.focus, s.isRunning(at: t.date) {
-                        StatBlock(label: "Focus", value: FocusSession.clockText(s.remaining(at: t.date)), unit: "left")
-                    } else {
-                        StatBlock(label: "Focus", value: "25", unit: "min · start")
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Open the focus timer")
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Snap window").swissLabel()
-                Text(snapWindow).font(.headline).foregroundStyle(Theme.ink)
-            }
-            .accessibilityElement(children: .combine)
+    private var header: some View {
+        HStack(alignment: .center, spacing: 4) {
+            Text("Seukku").font(.system(size: 30, weight: .bold)).foregroundStyle(MTA.ink)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            headerIcon("bag", label: "Sticker Shop", action: openShop)
+            headerIcon("gearshape", label: "Lock Screen sync", action: openSync)
+                .padding(.trailing, -11)  // glyph on the 30 pt margin, hit area inward
         }
+        .padding(.top, 14)
+    }
+
+    private func headerIcon(_ name: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name).font(.system(size: 20)).foregroundStyle(MTA.ink)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    /// "Final exam · Calculus" → label FINAL EXAM, subline "Calculus · Nov 28" (as in Figma).
+    private var countdownParts: (label: String, subline: String) {
+        let date = model.countdown.targetDate.formatted(.dateTime.month(.abbreviated).day())
+        let parts = model.countdown.title.components(separatedBy: " · ")
+        guard parts.count > 1 else { return (model.countdown.title, date) }
+        return (parts[0], parts.dropFirst().joined(separator: " · ") + " · " + date)
+    }
+
+    private var stickerSubtitle: String {
+        let n = model.stickers.count
+        let new = model.stickers.filter { Calendar.current.isDateInToday($0.date) }.count
+        let base = n == 1 ? "1 sticker" : "\(n) stickers"
+        return new > 0 ? "\(base) · \(new) new" : base
+    }
+
+    private func focusSubtitle(at date: Date) -> String {
+        if let s = model.focus, s.isRunning(at: date) {
+            return "\(FocusSession.clockText(s.remaining(at: date))) left · tap to open"
+        }
+        return "25 min · start a session"
     }
 
     private var snapWindow: String {
@@ -110,9 +141,9 @@ struct HomeView: View {
     private var syncedLabel: String {
         let time: (Date) -> String = { $0.formatted(date: .omitted, time: .shortened) }
         if let applied = model.lastApplied, applied > (model.lastSynced ?? .distantPast) {
-            return "Saved \(time(applied)) · not on Lock Screen yet"
+            return "Your Lock Screen · saved \(time(applied)), not applied yet"
         }
-        if let synced = model.lastSynced { return "Synced \(time(synced))" }
-        return "Not on your Lock Screen yet"
+        if let synced = model.lastSynced { return "Your Lock Screen · synced \(time(synced))" }
+        return "Your Lock Screen · not set up yet"
     }
 }

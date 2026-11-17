@@ -73,6 +73,7 @@ final class AppModel {
         refreshSyncState()
         focus = store.loadFocus()
         shows = store.loadShows()
+        loadShop()
         friendList = store.loadFriends()
         if ProcessInfo.processInfo.arguments.contains("-sampleFriends") {
             for (code, name) in [("MNA222", "Mina"), ("JUNJUN", "Jun"), ("SQRA77", "Sora"), ("HAEUN8", "Haeun")] {
@@ -358,4 +359,67 @@ final class AppModel {
         CanvasLayer(kind: .starter(.cloud, tint: "sky"), center: CGPoint(x: 0.83, y: 0.704), width: 0.17),
         CanvasLayer(kind: .word("one page at a time ✿"), center: CGPoint(x: 0.3, y: 0.7), width: 0.5, rotationDegrees: -4),
     ])
+
+    // MARK: Sticker Shop
+
+    @ObservationIgnored let shop = ShopCatalog.sample
+    @ObservationIgnored private let purchases = ShopPurchases()
+    var owned = ShopOwnership()
+    var followedArtists: Set<String> = []
+    var submissions: [StickerSubmission] = []
+
+    private func loadShop() {
+        let d = UserDefaults.standard
+        if let data = d.data(forKey: "shopOwnership"), let o = try? JSONDecoder().decode(ShopOwnership.self, from: data) { owned = o }
+        if let data = d.data(forKey: "shopSubmissions"), let s = try? JSONDecoder().decode([StickerSubmission].self, from: data) { submissions = s }
+        followedArtists = Set(d.stringArray(forKey: "shopFollowed") ?? [])
+    }
+
+    private func saveShop() {
+        let d = UserDefaults.standard
+        d.set(try? JSONEncoder().encode(owned), forKey: "shopOwnership")
+        d.set(try? JSONEncoder().encode(submissions), forKey: "shopSubmissions")
+        d.set(Array(followedArtists), forKey: "shopFollowed")
+    }
+
+    /// Buys a whole pack (minus singles already owned) and puts its new stickers in the Sticker Book.
+    func buy(_ pack: StickerPack) async throws {
+        guard !owned.owns(pack) else { return }
+        let newOnes = pack.stickers.filter { !owned.owns($0, in: shop) }
+        try await purchases.purchase(productID: pack.id, price: owned.remainingPrice(of: pack))
+        owned.record(pack.id)
+        addToBook(newOnes, artist: shop.artist(pack.artistID))
+        saveShop()
+    }
+
+    func buy(_ sticker: ShopSticker) async throws {
+        guard !owned.owns(sticker, in: shop) else { return }
+        try await purchases.purchase(productID: sticker.id, price: sticker.price)
+        owned.record(sticker.id)
+        addToBook([sticker], artist: shop.pack(containing: sticker.id).flatMap { shop.artist($0.artistID) })
+        saveShop()
+    }
+
+    private func addToBook(_ items: [ShopSticker], artist: Artist?) {
+        let now = Date.now
+        for s in items.reversed() {
+            stickers.insert(CollectedSticker(shape: s.art.shape, tint: s.art.tint, date: now, prompt: s.name,
+                                             fromName: artist?.name), at: 0)
+        }
+    }
+
+    func toggleFollow(_ artist: Artist) {
+        if followedArtists.contains(artist.id) { followedArtists.remove(artist.id) } else { followedArtists.insert(artist.id) }
+        saveShop()
+    }
+
+    /// Saves a submission; `send` moves it to In review if it passes the checks.
+    @discardableResult
+    func saveSubmission(_ submission: StickerSubmission, send: Bool) -> Bool {
+        var s = submission
+        let sent = send ? s.submit(at: .now) : true
+        if let i = submissions.firstIndex(where: { $0.id == s.id }) { submissions[i] = s } else { submissions.insert(s, at: 0) }
+        saveShop()
+        return sent
+    }
 }
