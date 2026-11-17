@@ -98,8 +98,9 @@ enum FocusController {
     static let doneNotificationID = "focus-done"
 
     @discardableResult
-    static func start(minutes: Int, style: FocusStyle = .disc, reward: FocusReward? = nil, now: Date = .now) async -> FocusSession {
-        let session = FocusSession(startDate: now, minutes: minutes, style: style, reward: reward)
+    static func start(minutes: Int, style: FocusStyle = .disc, reward: FocusReward? = nil,
+                      planned: FocusSession.PlannedRef? = nil, now: Date = .now) async -> FocusSession {
+        let session = FocusSession(startDate: now, minutes: minutes, style: style, reward: reward, planned: planned)
         try? SharedStore.shared.saveFocus(session)
         await scheduleDoneNotification(for: session)
         #if canImport(ActivityKit)

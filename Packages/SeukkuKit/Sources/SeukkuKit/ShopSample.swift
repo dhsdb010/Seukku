@@ -83,3 +83,47 @@ public extension ShopCatalog {
         return ShopCatalog(artists: artists, packs: packs, ads: ads)
     }()
 }
+
+public extension ShopCatalog {
+    /// Packs you earn by focusing, not by buying: one sticker per planned block (design/FOCUS_PLAN.md).
+    /// Artists make them as a way to be discovered; the Shop links to their paid packs.
+    static let focusPacks: [StickerPack] = {
+        let added = Date(timeIntervalSince1970: 1_794_000_000)
+        func pack(_ id: String, _ title: String, _ artist: String, _ summary: String, _ cover: StickerArt,
+                  _ items: [(String, StarterSticker, String, String?)]) -> StickerPack {
+            StickerPack(id: "app.seukku.focus.\(id)", title: title, artistID: artist, summary: summary, cover: cover, price: .free,
+                        stickers: items.enumerated().map { i, it in
+                            ShopSticker(id: "app.seukku.focus.\(id).\(i + 1)", name: it.0,
+                                        art: StickerArt(shape: it.1, tint: it.2, word: it.3), price: .free, tags: ["focus"])
+                        },
+                        tags: ["focus"], addedOn: added)
+        }
+        return [
+            // The Figma "Sticker kit" (v0.7 Make · Show · Swap): the stickers pop onto the sheet in this order.
+            pack("slow-and-steady", "Slow & Steady", "hana", "12 stickers for a goal you chip away at. One per finished block.",
+                 StickerArt(shape: .cloud, tint: "0050EA", word: "slow & steady", background: "F5F5F5"), [
+                    ("Eyes", .cloud, "000000", "o o"), ("Slow and steady", .cloud, "0050EA", "still counts"),
+                    ("Day 7", .heart, "FF0099", "DAY 7"), ("14", .star, "0050EA", "14"),
+                    ("Week 2 done", .cloud, "FFFFFF", "week 2 done"), ("Streak flame", .heart, "FF6B00", "12"),
+                    ("Hello, I'm a runner now", .cloud, "FF0000", "hello"), ("Leg day", .star, "FFD51F", "leg day"),
+                    ("D-32", .star, "FFD51F", "D-32"), ("I love my run", .heart, "FF0000", "I ♥"),
+                    ("Personal best", .cloud, "1F8F3A", "31:20"), ("Keep going 5K", .star, "000000", "5K"),
+                 ]),
+            pack("small-steps", "Small Steps", "hana", "8 stickers, one for each step.",
+                 StickerArt(shape: .heart, tint: "0050EA", word: "1", background: "E8F0FF"), [
+                    ("Step 1", .heart, "0050EA", "1"), ("Step 2", .star, "FFD51F", "2"), ("Step 3", .cloud, "A0C4FF", "3"),
+                    ("Step 4", .heart, "FF0099", "4"), ("Step 5", .star, "A8E6CF", "5"), ("Step 6", .cloud, "CDB4FF", "6"),
+                    ("Step 7", .heart, "FF8FAB", "7"), ("Finish", .star, "000000", "WIN"),
+                 ]),
+            pack("desk-friends", "Desk Friends", "tteok", "6 small friends for a short goal.",
+                 StickerArt(shape: .mug, tint: "FFD51F", word: nil, background: "FFE4F2"), [
+                    ("Mug", .mug, "FFE08A", nil), ("Cloud", .cloud, "A0C4FF", nil), ("Heart", .heart, "FF8FAB", nil),
+                    ("Star", .star, "FFD51F", nil), ("Tea", .mug, "A8E6CF", nil), ("Nap", .cloud, "CDB4FF", "nap"),
+                 ]),
+            pack("bold-hours", "Bold Hours", "jun", "3 big words for a goal due today.",
+                 StickerArt(shape: .cloud, tint: "000000", word: "NOW", background: "FFD51F"), [
+                    ("Now", .cloud, "000000", "NOW"), ("Push", .star, "000000", "PUSH"), ("Done", .heart, "000000", "DONE"),
+                 ]),
+        ]
+    }()
+}

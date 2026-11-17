@@ -60,25 +60,27 @@ public struct FocusReward: Codable, Hashable, Sendable {
     /// What a block earns. `fullToday` is how many full stickers were already given today.
     public static func outcome(for session: FocusSession, at now: Date, fullToday: Int) -> Outcome {
         let reward = session.reward ?? .default
-        if session.isComplete(at: now) {
-            guard session.minutes >= minimumMinutes else { return .nothing(reason: "Blocks of \(minimumMinutes) min or more develop a sticker.") }
+        let spent = session.spent(at: now)
+        let developed = developed(session, at: now)
+        // Finished means the whole committed time was spent: a block cut short with the ruler only "finishes" early.
+        if session.isComplete(at: now), developed >= 1 {
+            guard session.committed >= minimumMinutes else { return .nothing(reason: "Blocks of \(minimumMinutes) min or more develop a sticker.") }
             guard fullToday < dailyCap else { return .nothing(reason: "That's \(dailyCap) stickers today. This block still counts.") }
             return .full(reward)
         }
-        guard let stopped = session.endedEarlyAt else { return .nothing(reason: "") }
-        let spent = stopped.timeIntervalSince(session.startDate)
-        guard spent >= Double(minimumMinutesForUnfinished * 60) else { return .nothing(reason: "") }
-        return .unfinished(reward, developed: developed(session, at: stopped))
+        guard spent >= Double(minimumMinutesForUnfinished * 60), session.endedEarlyAt != nil || session.isComplete(at: now) else {
+            return .nothing(reason: "")
+        }
+        return .unfinished(reward, developed: developed)
     }
 
     // MARK: Developing
 
-    /// How far the sticker has developed: the share of the block that has passed (0…1).
+    /// How far the sticker has developed: time spent out of the time committed to (0…1).
     public static func developed(_ session: FocusSession, at now: Date) -> Double {
-        let total = session.endDate.timeIntervalSince(session.startDate)
-        guard total > 0 else { return 1 }
-        let end = session.endedEarlyAt.map { min($0, now) } ?? now
-        return min(1, max(0, end.timeIntervalSince(session.startDate) / total))
+        let committed = Double(session.committed * 60)
+        guard committed > 0 else { return 1 }
+        return min(1, max(0, session.spent(at: now) / committed))
     }
 
     public enum Stage: Int, Comparable, Sendable {

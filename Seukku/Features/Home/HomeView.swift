@@ -14,6 +14,9 @@ struct HomeView: View {
     var openFocus: () -> Void
     var openFriends: () -> Void
     var openShop: () -> Void
+    var openGoal: () -> Void
+    var openCalendar: () -> Void
+    var openPack: () -> Void
     @State private var previewHeight: CGFloat = 0
 
     var body: some View {
@@ -34,19 +37,19 @@ struct HomeView: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { previewHeight = $0 }
 
                     VStack(spacing: 16) {
-                        Button(action: openCountdown) {
+                        Button(action: openGoal) {
                             MTAStatCard(letter: "D", color: MTA.red, value: model.countdown.dLabel(),
                                         label: countdownParts.label, subline: countdownParts.subline)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityHint("Edit countdown")
+                        .accessibilityHint("Open the goal")
 
-                        Button(action: openCamera) {
+                        Button(action: openCalendar) {
                             MTAStatCard(letter: "S", color: MTA.pink, value: "\(model.snapStreak)",
                                         label: "Day streak", subline: "Next Snap \(snapWindow)")
                         }
                         .buttonStyle(.plain)
-                        .accessibilityHint("Open Daily Snap")
+                        .accessibilityHint("Open the calendar")
                     }
                     .frame(height: previewHeight > 0 ? previewHeight : nil)
                     .containerRelativeFrame(.horizontal) { w, _ in MTA.span(2, in: w) }
@@ -66,7 +69,7 @@ struct HomeView: View {
                                    subtitle: focusSubtitle(at: t.date), action: openFocus)
                     }
                     MTAListRow(letter: "S", color: MTA.pink, title: "Sticker Book",
-                               subtitle: stickerSubtitle, divider: true, action: openStickerBook)
+                               subtitle: stickerSubtitle, divider: true, action: openPack)
                     MTAListRow(letter: "F", color: MTA.yellow, letterColor: MTA.ink, title: "Friends",
                                subtitle: "Shows from close friends", divider: true, action: openFriends)
                     MTAListRow(letter: "M", color: MTA.ink, title: "Sticker Shop",

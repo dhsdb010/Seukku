@@ -37,7 +37,7 @@ struct SeukkuApp: App {
 /// Which screen to open. `-screen <name>` launch argument jumps straight to one
 /// (used to compare each screen against its Figma frame in the Simulator).
 enum Route: String, Hashable, CaseIterable {
-    case home, studio, templates, countdown, camera, cutout, stickerBook, sync, focus, friends, show, closeFriends, shop, focusSheet
+    case home, studio, templates, countdown, camera, cutout, stickerBook, sync, focus, friends, show, closeFriends, shop, focusSheet, goal, goalCalendar, packBoard
 }
 
 struct RootView: View {
@@ -72,7 +72,10 @@ struct RootView: View {
                     if model.focus?.isRunning() == true { cover = .focus } else { focusSheet = true }
                 },
                 openFriends: { path.append(.friends) },
-                openShop: { path.append(.shop) }
+                openShop: { path.append(.shop) },
+                openGoal: { path.append(.goal) },
+                openCalendar: { path.append(.goalCalendar) },
+                openPack: { path.append(.packBoard) }
             )
             .navigationDestination(for: Route.self) { route in
                 switch route {
@@ -82,6 +85,11 @@ struct RootView: View {
                 case .show: ShowComposerView()
                 case .closeFriends: CloseFriendsView()
                 case .shop: ShopHomeView()
+                case .goal: GoalSetupView()
+                case .goalCalendar: GoalCalendarView(openGoal: { path.append(.goal) })
+                case .packBoard: PackBoardView(openGoal: { path.append(.goal) },
+                                               openAllStickers: { path.append(.stickerBook) },
+                                               onStarted: { cover = .focus })
                 default: EmptyView()
                 }
             }
@@ -111,7 +119,14 @@ struct RootView: View {
             // seukku://snap from the Daily Snap notification / widgets
             if url.host == "snap" { cover = .snap(startAtCutout: false) }
             if url.host == "studio" { cover = .studio(showTemplates: false) }
-            if url.host == "focus" { cover = .focus }
+            if url.host == "focus" {
+                // A plan reminder (seukku://focus?block=<id>) starts that planned block first.
+                if let block = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "block" })?.value {
+                    Task { await model.startPlannedBlock(id: block); cover = .focus }
+                } else {
+                    cover = .focus
+                }
+            }
             if let card = InviteLink.card(from: url) { invite = card }
         }
     }
@@ -134,6 +149,9 @@ struct RootView: View {
         case .closeFriends: path = [.friends, .closeFriends]
         case .shop: path = [.shop]
         case .focusSheet: focusSheet = true
+        case .goal: path = [.goal]
+        case .goalCalendar: path = [.goalCalendar]
+        case .packBoard: path = [.packBoard]
         }
     }
 }

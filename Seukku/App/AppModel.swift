@@ -78,6 +78,7 @@ final class AppModel {
         focus = store.loadFocus()
         shows = store.loadShows()
         loadShop()
+        loadGoal()
         friendList = store.loadFriends()
         if ProcessInfo.processInfo.arguments.contains("-sampleFriends") {
             for (code, name) in [("MNA222", "Mina"), ("JUNJUN", "Jun"), ("SQRA77", "Sora"), ("HAEUN8", "Haeun")] {
@@ -323,9 +324,10 @@ final class AppModel {
     /// Re-reads the session: it may have been started or ended from the Lock Screen.
     func refreshFocus() { focus = store.loadFocus() }
 
-    func startFocus(minutes: Int, style: FocusStyle = .ruler, reward: FocusReward = .preferred) async {
+    func startFocus(minutes: Int, style: FocusStyle = .ruler, reward: FocusReward = .preferred,
+                    planned: FocusSession.PlannedRef? = nil) async {
         reward.savePreferred()
-        focus = await FocusController.start(minutes: minutes, style: style, reward: reward)
+        focus = await FocusController.start(minutes: minutes, style: style, reward: reward, planned: planned)
         WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -350,6 +352,11 @@ final class AppModel {
               session.isComplete(at: now) || session.endedEarlyAt != nil else { return nil }
         let fullToday = stickers.filter { $0.holo && Calendar.current.isDate($0.date, inSameDayAs: now) }.count
         let outcome = FocusReward.outcome(for: session, at: now, fullToday: fullToday)
+        // A planned block finished in full also adds the next sticker of the goal's pack.
+        if let ref = session.planned, let planned = plan?.sessions().first(where: { $0.id == ref.sessionID }),
+           PackProgress.earnsSticker(session, for: planned, at: now) {
+            awardPackSticker(for: planned.id, now: now)
+        }
         session.isRewarded = true
         try? store.saveFocus(session)
         focus = session
@@ -378,6 +385,12 @@ final class AppModel {
         CanvasLayer(kind: .starter(.cloud, tint: "sky"), center: CGPoint(x: 0.83, y: 0.704), width: 0.17),
         CanvasLayer(kind: .word("one page at a time ✿"), center: CGPoint(x: 0.3, y: 0.7), width: 0.5, rotationDegrees: -4),
     ])
+
+    // MARK: Goal (see AppModel+Goals.swift)
+
+    var goal: FocusGoal?
+    var plan: FocusPlan?
+    var packProgress: PackProgress?
 
     // MARK: Sticker Shop
 

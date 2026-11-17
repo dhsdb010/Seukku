@@ -135,7 +135,9 @@ struct FocusRunningView: View {
     private var shown: TimeInterval { turning.map { TimeInterval($0 * 60) } ?? session.remaining(at: now) }
 
     private var timeLeft: Binding<Int> {
-        Binding(get: { turning ?? session.remainingMinutes(at: now) }, set: { turning = $0 })
+        // A planned block can't be cut below the plan's time; the ruler stops there.
+        Binding(get: { turning ?? session.remainingMinutes(at: now) },
+                set: { turning = max($0, session.minimumRemainingMinutes(at: now)) })
     }
 
     var body: some View {
@@ -223,8 +225,10 @@ struct FocusRunningView: View {
 
     private var controls: some View {
         VStack(spacing: Theme.Space.s12) {
-            Spacer()
+            // The sticker developing sits at the top, clear of the face; the time controls stay at the bottom.
             RewardProgress(session: session, now: now, onDark: dark)
+                .padding(.top, landscape ? 16 : 8)
+            Spacer()
             HStack(spacing: 6) {
                 ForEach(Self.pages, id: \.self) { s in
                     Circle().fill(dark ? Color.white : FocusPalette.ink)
@@ -256,7 +260,7 @@ struct FocusRunningView: View {
         .background(alignment: .bottom) {
             LinearGradient(colors: [(dark ? Color.black : FocusPalette.face).opacity(0), dark ? .black : FocusPalette.face],
                            startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35))
-                .frame(height: 300)
+                .frame(height: 260)
                 .allowsHitTesting(false)
         }
     }

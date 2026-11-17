@@ -33,25 +33,64 @@ public struct FocusSession: Codable, Hashable, Sendable, Identifiable {
     public var isRewarded: Bool
     /// The sticker this block develops (nil in sessions saved before rewards, which use the default).
     public var reward: FocusReward?
+    /// The longest the block was ever set to. Shortening the time left never lowers it, so cutting a block
+    /// to 1 minute counts as ending early, not as finishing (nil in older sessions: use `minutes`).
+    public var committedMinutes: Int?
+    /// Set when the block is one from a focus plan. Its time can't be shortened below the plan.
+    public var planned: PlannedRef?
 
-    public init(id: UUID = UUID(), startDate: Date = .now, minutes: Int, style: FocusStyle = .disc, reward: FocusReward? = nil) {
+    /// Which planned session a block is, and how long the plan asks for.
+    public struct PlannedRef: Codable, Hashable, Sendable {
+        public var planID: UUID
+        public var sessionID: String
+        public var minutes: Int
+        public init(planID: UUID, sessionID: String, minutes: Int) {
+            self.planID = planID; self.sessionID = sessionID; self.minutes = minutes
+        }
+    }
+
+    public init(id: UUID = UUID(), startDate: Date = .now, minutes: Int, style: FocusStyle = .disc,
+                reward: FocusReward? = nil, planned: PlannedRef? = nil) {
+        let m = FocusDial.clampSession(max(minutes, planned?.minutes ?? 0))
         self.id = id
         self.startDate = startDate
-        self.endDate = startDate.addingTimeInterval(TimeInterval(FocusDial.clampSession(minutes) * 60))
+        self.endDate = startDate.addingTimeInterval(TimeInterval(m * 60))
         self.style = style
         self.endedEarlyAt = nil
         self.isRewarded = false
         self.reward = reward
+        self.committedMinutes = m
+        self.planned = planned
     }
+
+    /// What the block asked of you: the longest it was set to (see `committedMinutes`).
+    public var committed: Int { max(committedMinutes ?? minutes, planned?.minutes ?? 0) }
 
     public var minutes: Int { Int((endDate.timeIntervalSince(startDate) / 60).rounded()) }
 
     /// Whole minutes still on the dial (rounded up, so 18:42 reads as 19 on the knob).
     public func remainingMinutes(at now: Date = .now) -> Int { Int((remaining(at: now) / 60).rounded(.up)) }
 
-    /// Turning the knob while it runs: the block now ends `minutes` from now (1–60).
+    /// Changing the time left while it runs: the block now ends `minutes` from now (1–120).
+    /// A planned block can't end before the plan's time; any block that grows raises its commitment.
     public mutating func setRemaining(minutes: Int, now: Date = .now) {
-        endDate = now.addingTimeInterval(TimeInterval(FocusDial.clampSession(minutes) * 60))
+        var end = now.addingTimeInterval(TimeInterval(FocusDial.clampSession(minutes) * 60))
+        if let p = planned { end = max(end, startDate.addingTimeInterval(TimeInterval(p.minutes * 60))) }
+        endDate = end
+        committedMinutes = max(committed, self.minutes)
+    }
+
+    /// The fewest minutes the time left can be set to now (planned blocks can't be cut short).
+    public func minimumRemainingMinutes(at now: Date = .now) -> Int {
+        guard let p = planned else { return FocusDial.range.lowerBound }
+        let left = startDate.addingTimeInterval(TimeInterval(p.minutes * 60)).timeIntervalSince(now)
+        return max(FocusDial.range.lowerBound, Int((left / 60).rounded(.up)))
+    }
+
+    /// Seconds actually spent focusing so far (up to the end, or until it was ended early).
+    public func spent(at now: Date = .now) -> TimeInterval {
+        let end = min(now, endedEarlyAt ?? endDate)
+        return max(0, end.timeIntervalSince(startDate))
     }
 
     public func remaining(at now: Date = .now) -> TimeInterval {
