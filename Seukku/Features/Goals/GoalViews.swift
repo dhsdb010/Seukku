@@ -10,14 +10,28 @@ struct GoalSetupView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
-    @State private var horizon = GoalHorizon.dDay
-    @State private var deadline = Date.now
+    /// By when: a day, and a time on it (or any time that day, which means by its end).
+    @State private var day = Date.now
+    @State private var time = Date.now
+    @State private var anyTime = false
+    @State private var open: DeadlinePart?
+    /// Set once the screen has loaded, so filling in a saved goal doesn't replace its plan and pack.
+    @State private var ready = false
+    enum DeadlinePart { case date, time }
     @State private var plan: FocusPlan?
     @State private var packID = ShopCatalog.focusPacks[0].id
     @State private var editingPlan = false
     @State private var loaded = false
     @FocusState private var titleFocused: Bool
 
+    private var deadline: Date {
+        let cal = Calendar.current
+        if anyTime { return cal.date(bySettingHour: 23, minute: 59, second: 0, of: day) ?? day }
+        let t = cal.dateComponents([.hour, .minute], from: time)
+        return cal.date(bySettingHour: t.hour ?? 21, minute: t.minute ?? 0, second: 0, of: day) ?? day
+    }
+    /// The kind of plan is worked out from how far away the deadline is.
+    private var horizon: GoalHorizon { GoalHorizon.inferred(deadline: deadline, now: .now) }
     private var draftGoal: FocusGoal { FocusGoal(id: model.goal?.id ?? UUID(), title: title, horizon: horizon, deadline: deadline, packID: packID) }
     private var blocks: [PlannedSession] { plan?.sessions() ?? [] }
 
@@ -30,54 +44,57 @@ struct GoalSetupView: View {
                     .focused($titleFocused)
                     .padding(.top, 8)
 
-                Text("By when").mtaLabel().padding(.top, 24)
-                ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(GoalHorizon.allCases, id: \.self) { h in
-                            ChipView(title: h.title, isSelected: h == horizon) {
-                                horizon = h
-                                if h != .dDay && h != .tHour { deadline = h.defaultDeadline(from: .now) }
-                                if h == .tHour { deadline = Calendar.current.date(byAdding: .hour, value: 2, to: .now) ?? .now }
-                                resuggest()
-                            }
-                            .id(h)
-                        }
-                    }
-                    .padding(.horizontal, MTA.margin)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("By when").mtaLabel()
+                    Spacer()
+                    Text(dLabel).font(.system(size: 11, weight: .bold)).foregroundStyle(MTA.red)
                 }
-                .onAppear { proxy.scrollTo(horizon, anchor: .center) }
+                .padding(.top, 24)
+
+                // Date on the left, time on the right (Figma "G1 v2 · By when: date + time").
+                HStack(spacing: MTA.gutter) {
+                    deadlineCard(.date, value: day.formatted(.dateTime.month(.abbreviated).day()),
+                                 label: day.formatted(.dateTime.weekday(.wide)).uppercased(), icon: "calendar")
+                    deadlineCard(.time, value: anyTime ? "Any time" : time.formatted(date: .omitted, time: .shortened),
+                                 label: anyTime ? "BY END OF DAY" : "TIME", icon: "clock")
                 }
-                .padding(.horizontal, -MTA.margin)
                 .padding(.top, 8)
 
-                HStack(spacing: MTA.gutter) {
-                    ZStack(alignment: .topLeading) {
-                        RoundedRectangle(cornerRadius: 12).stroke(.black, lineWidth: 1.5)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(deadline.formatted(horizon == .tHour ? .dateTime.hour().minute() : .dateTime.month(.abbreviated).day()))
-                                .font(.system(size: 26, weight: .bold))
-                            Text(deadline.formatted(.dateTime.weekday(.wide)).uppercased()).mtaLabel()
-                        }
-                        .padding(12)
-                        DatePicker("Deadline", selection: $deadline, in: Date.now...,
-                                   displayedComponents: horizon == .tHour ? [.hourAndMinute] : [.date])
-                            .labelsHidden().opacity(0.011)         // invisible, but still takes taps: the whole card opens the picker
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    .frame(height: 74)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(daysLeftText).font(.system(size: 26, weight: .bold))
-                        Text(horizon == .tHour ? (daysLeftText == "1" ? "HOUR FROM NOW" : "HOURS FROM NOW")
-                             : (daysLeftText == "1" ? "DAY FROM TODAY" : "DAYS FROM TODAY")).mtaLabel(.white)
-                    }
-                    .foregroundStyle(.white)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(.black))
+                if open == .date {
+                    DatePicker("Date", selection: $day, in: Calendar.current.startOfDay(for: .now)..., displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .labelsHidden()
+                        .tint(MTA.ink)
+                        .padding(8)
+                        .background(RoundedRectangle(cornerRadius: MTA.cardRadius).fill(.white))
+                        .padding(.top, 12)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                 }
-                .padding(.top, 12)
-                .onChange(of: deadline) { _, _ in resuggest() }
+                if open == .time {
+                    VStack(spacing: 0) {
+                        DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute)
+                            .datePickerStyle(.wheel)
+                            .labelsHidden()
+                            .disabled(anyTime)
+                            .opacity(anyTime ? 0.35 : 1)
+                            // Full natural height: a clipped wheel still takes touches below its clip, over the switch.
+                        Rectangle().fill(MTA.divider).frame(height: 1).padding(.horizontal, 16)
+                        Toggle(isOn: $anyTime.animation(.snappy)) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Any time that day").font(.system(size: 16, weight: .semibold))
+                                Text("Due by the end of \(day.formatted(.dateTime.month(.abbreviated).day()))")
+                                    .font(.system(size: 13)).foregroundStyle(MTA.inkSoft)
+                            }
+                        }
+                        .tint(MTA.newBlue)
+                        .padding(.horizontal, 18).padding(.vertical, 12)
+                    }
+                    .background(RoundedRectangle(cornerRadius: MTA.cardRadius).fill(.white))
+                    .padding(.top, 12)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+                Color.clear.frame(height: 0)
+                    .onChange(of: deadline) { _, _ in if ready { resuggest() } }
 
                 Text("Focus plan").mtaLabel().padding(.top, 24)
                 Button { editingPlan = true } label: {
@@ -165,24 +182,69 @@ struct GoalSetupView: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private var daysLeftText: String {
-        if horizon == .tHour { return "\(max(0, Int((deadline.timeIntervalSinceNow / 3600).rounded())))" }
+    /// One of the two By-when cards. The open one turns black.
+    private func deadlineCard(_ part: DeadlinePart, value: String, label: String, icon: String) -> some View {
+        let on = open == part
+        return Button {
+            withAnimation(.snappy) { open = on ? nil : part }
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .top) {
+                    Text(value).font(.system(size: 26, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                    Spacer(minLength: 4)
+                    Image(systemName: icon).font(.system(size: 15))
+                }
+                Text(label).font(.system(size: 11, weight: .bold))
+            }
+            .foregroundStyle(on ? .white : MTA.ink)
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 12).fill(on ? Color.black : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(.black, lineWidth: 1.5))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(part == .date ? "Date, \(value)" : "Time, \(value)")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// "D-6", or for a deadline today "TODAY · 3 H LEFT".
+    private var dLabel: String {
         let cal = Calendar.current
-        return "\(max(0, cal.dateComponents([.day], from: cal.startOfDay(for: .now), to: cal.startOfDay(for: deadline)).day ?? 0))"
+        if cal.isDateInToday(deadline) {
+            let h = max(0, Int((deadline.timeIntervalSinceNow / 3600).rounded()))
+            return "TODAY · \(h) H LEFT"
+        }
+        let d = cal.dateComponents([.day], from: cal.startOfDay(for: .now), to: cal.startOfDay(for: deadline)).day ?? 0
+        return "D-\(max(0, d))"
     }
 
     /// Opens with the current goal, or with the countdown as a D-day goal.
     private func load() {
         guard !loaded else { return }
         loaded = true
-        if let g = model.goal, let p = model.plan {
-            title = g.title; horizon = g.horizon; deadline = g.deadline; packID = g.packID; plan = p
+        if let g = model.goal, let p = model.plan, g.deadline > .now {
+            title = g.title; packID = g.packID; plan = p
+            setDeadline(g.deadline)
         } else {
-            title = model.countdown.title
-            horizon = .dDay
-            deadline = model.countdown.targetDate
+            title = model.goal?.title ?? model.countdown.title
+            // The countdown's date at 9 PM, or two weeks from today if that has passed.
+            let target = model.countdown.targetDate > .now ? model.countdown.targetDate
+                : Calendar.current.date(byAdding: .day, value: 14, to: .now) ?? .now
+            setDeadline(Calendar.current.date(bySettingHour: 21, minute: 0, second: 0, of: target) ?? target)
             resuggest()
         }
+        markReady()
+    }
+
+    private func markReady() { DispatchQueue.main.async { ready = true } }
+
+    private func setDeadline(_ d: Date) {
+        let cal = Calendar.current
+        day = cal.startOfDay(for: d)
+        let c = cal.dateComponents([.hour, .minute], from: d)
+        anyTime = c.hour == 23 && c.minute == 59
+        time = anyTime ? (cal.date(bySettingHour: 21, minute: 0, second: 0, of: d) ?? d) : d
     }
 
     /// A fresh suggested plan, and the biggest pack that plan can complete.
@@ -237,59 +299,69 @@ struct PlanEditor: View {
     }
 }
 
-// MARK: - G5 Goal calendar
+// MARK: - G5 Goal calendar (v2: goal bar, month, tap a day → its plan)
 
 struct GoalCalendarView: View {
     @Environment(AppModel.self) private var model
     var openGoal: () -> Void
+    var openCamera: () -> Void = {}
+    var openPack: () -> Void = {}
+    var openFocus: () -> Void = {}
     @State private var month = Calendar.current.dateInterval(of: .month, for: .now)?.start ?? .now
+    @State private var selected = Calendar.current.startOfDay(for: .now)
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                poster
-                calendarCard
-                HStack(spacing: 14) {
-                    legend(MTA.ink.opacity(0.0), ring: Color(hex: "1F8F3A"), fill: Color(hex: "1F8F3A"), "done")
-                    legend(.clear, ring: Color(hex: "BDBDBD"), fill: Color(hex: "D9D9D9"), "missed")
-                    legend(.clear, ring: MTA.newBlue, fill: MTA.newBlue, "today")
-                    if model.goal != nil { legend(.clear, ring: .black, fill: .white, "planned") }
-                    legend(.clear, ring: MTA.red, fill: .clear, "deadline")
+        TimelineView(.everyMinute) { ctx in
+            let now = ctx.date
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    goalBar(now: now)
+                    monthCard(now: now)
+                    DayLegend()
+                    Text(dayTitle(now: now)).mtaLabel().padding(.top, 6)
+                    AgendaList(items: model.agenda(for: selected, now: now), onStart: start, onOpen: open)
+                        .background(RoundedRectangle(cornerRadius: MTA.cardRadius).fill(.white))
+                    if model.goal == nil {
+                        MTAPrimaryButton(title: "Set a goal", action: openGoal).padding(.top, 8)
+                    }
                 }
-                .font(.system(size: 12))
-                .foregroundStyle(MTA.inkSoft)
-                if model.goal == nil {
-                    MTAPrimaryButton(title: "Set a goal", action: openGoal)
-                }
+                .padding(.horizontal, MTA.margin)
+                .padding(.bottom, 24)
             }
-            .padding(.horizontal, MTA.margin)
-            .padding(.bottom, 24)
         }
         .background(MTA.offWhite.ignoresSafeArea())
-        .navigationTitle(month.formatted(.dateTime.month(.wide)))
+        .navigationTitle("Calendar")
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    /// The blue poster: the goal (or the streak) on a starburst.
-    private var poster: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: MTA.cardRadius).fill(MTA.newBlue)
-            ZStack {
-                StickerView(.star, tint: MTA.yellow).frame(width: 170, height: 170)
-                Text(model.goal.map { _ in model.countdown.dLabel() } ?? "\(model.snapStreak)")
-                    .font(.stickerDisplay(30)).foregroundStyle(.black)
+    /// The slim black goal bar: D-count, title, plan and stickers (replaces the big poster).
+    private func goalBar(now: Date) -> some View {
+        let deadline = model.goal?.deadline ?? model.countdown.targetDate
+        let left = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: now),
+                                                   to: Calendar.current.startOfDay(for: deadline)).day ?? 0
+        let d = left == 0 ? "D-Day" : left > 0 ? "D-\(left)" : "D+\(-left)"
+        let sub: String = {
+            guard let plan = model.plan else { return "\(model.snapStreak) day snap streak" }
+            let pack = model.goalPack
+            return "\(plan.summary()) · \(model.packProgress?.collected ?? 0)/\(pack?.stickers.count ?? 0) stickers"
+        }()
+        return Button(action: openGoal) {
+            HStack(spacing: 14) {
+                Text(d).font(.system(size: 30, weight: .bold)).tracking(-0.3).monospacedDigit()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text((model.goal?.title ?? model.countdown.title).uppercased()).mtaLabel(.white).lineLimit(1)
+                    Text(sub).font(.system(size: 13)).opacity(0.75).lineLimit(1)
+                }
+                Spacer(minLength: 0)
             }
-            VStack {
-                Spacer()
-                Text(model.goal?.title.uppercased() ?? "\(model.snapStreak) DAY SNAP STREAK")
-                    .mtaLabel(.white).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(16)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 18).padding(.vertical, 14)
+            .background(RoundedRectangle(cornerRadius: MTA.cardRadius).fill(.black))
         }
-        .frame(height: 220)
+        .buttonStyle(.plain)
     }
 
-    private var calendarCard: some View {
+    private func monthCard(now: Date) -> some View {
         let cal = Calendar.current
         let days = monthDays(cal)
         return VStack(spacing: 10) {
@@ -301,44 +373,52 @@ struct GoalCalendarView: View {
                 Button { shift(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 32) }
             }
             .buttonStyle(.plain)
-            let cols = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
-            LazyVGrid(columns: cols, spacing: 6) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 10) {
                 ForEach(Array(["S", "M", "T", "W", "T", "F", "S"].enumerated()), id: \.offset) { _, d in
-                    Text(d).font(.system(size: 12, weight: .bold)).foregroundStyle(MTA.inkSoft)
+                    Text(d).font(.system(size: 11, weight: .bold)).foregroundStyle(MTA.inkSoft)
                 }
                 ForEach(Array(days.enumerated()), id: \.offset) { _, day in
-                    if let day { dayCell(day) } else { Color.clear.frame(height: 36) }
+                    if let day {
+                        Button { withAnimation(.snappy) { selected = cal.startOfDay(for: day) } } label: {
+                            DayDot(day: day, mark: model.dayMark(day, now: now), selected: cal.isDate(day, inSameDayAs: selected))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(day.formatted(date: .complete, time: .omitted))
+                        .accessibilityAddTraits(cal.isDate(day, inSameDayAs: selected) ? .isSelected : [])
+                    } else {
+                        Color.clear.frame(height: 36)
+                    }
                 }
             }
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: MTA.cardRadius).fill(.white))
         .gesture(DragGesture(minimumDistance: 30).onEnded { v in shift(v.translation.width < 0 ? 1 : -1) })
+        .sensoryFeedback(.selection, trigger: selected)
     }
 
-    private func dayCell(_ day: Date) -> some View {
-        let mark = model.dayMark(day)
-        let n = Calendar.current.component(.day, from: day)
-        let (fill, ring, ink): (Color, Color, Color) = switch mark {
-        case .done: (Color(hex: "1F8F3A"), Color(hex: "1F8F3A"), .white)
-        case .missed: (Color(hex: "D9D9D9"), Color(hex: "D9D9D9"), MTA.inkSoft)
-        case .today: (MTA.newBlue, MTA.newBlue, .white)
-        case .deadline: (.white, MTA.red, MTA.red)
-        case .planned: (.white, .black, .black)
-        case .none: (.white, Color(hex: "E0E0E0"), MTA.inkSoft)
+    private func dayTitle(now: Date) -> String {
+        let cal = Calendar.current
+        let base = selected.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+        let n = cal.dateComponents([.day], from: cal.startOfDay(for: now), to: selected).day ?? 0
+        return switch n {
+        case 0: "Today · \(base)"
+        case 1: "\(base) · tomorrow"
+        case 2...: "\(base) · \(n) days away"
+        default: "\(base) · \(-n) days ago"
         }
-        return Text("\(n)").font(.system(size: 13, weight: .semibold)).foregroundStyle(ink)
-            .frame(width: 36, height: 36)
-            .background(Circle().fill(fill))
-            .overlay(Circle().stroke(ring, lineWidth: mark == .deadline ? 2 : 1))
-            .frame(maxWidth: .infinity)
-            .accessibilityLabel("\(day.formatted(date: .abbreviated, time: .omitted)), \(String(describing: mark))")
     }
 
-    private func legend(_ unused: Color, ring: Color, fill: Color, _ label: String) -> some View {
-        HStack(spacing: 4) {
-            Circle().fill(fill).overlay(Circle().stroke(ring, lineWidth: 1.5)).frame(width: 10, height: 10)
-            Text(label)
+    private func start(_ item: AgendaItem) {
+        if case .block(let block) = item.kind { Task { await model.startPlannedBlock(block); openFocus() } } else { openFocus() }
+    }
+
+    private func open(_ item: AgendaItem) {
+        switch item.kind {
+        case .snap: openCamera()
+        case .block: openPack()
+        case .deadline: openGoal()
+        case .freeFocus: openFocus()
         }
     }
 

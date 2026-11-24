@@ -1,5 +1,6 @@
 import Foundation
 import SeukkuKit
+import SwiftUI
 import UserNotifications
 
 /// Goals → focus plan → sticker pack (design/FOCUS_PLAN.md). Saved in the App Group as JSON.
@@ -114,5 +115,79 @@ extension AppModel {
                                                 trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false))
             try? await center.add(request)
         }
+    }
+}
+
+// MARK: - Day agenda (Home calendar block, calendar day view)
+
+struct AgendaItem: Identifiable {
+    enum Kind { case snap, block(PlannedSession), deadline, freeFocus }
+    enum State { case upcoming, startable, done, missed }
+    var id: String
+    var time: String
+    var tint: Color
+    var title: String
+    var subtitle: String
+    var kind: Kind
+    var state: State = .upcoming
+}
+
+extension AppModel {
+    /// "1–6 PM"
+    var snapWindowText: String {
+        let s = snapSettings
+        func h(_ m: Int) -> String { let hr = m / 60 % 12 == 0 ? 12 : m / 60 % 12; return "\(hr)" }
+        return "\(h(s.windowStartMinute))–\(h(s.windowEndMinute)) \(s.windowEndMinute >= 12 * 60 ? "PM" : "AM")"
+    }
+
+    /// What a day holds, in time order: the Daily Snap window, the planned focus blocks, and the next deadline.
+    func agenda(for day: Date, now: Date = .now, calendar cal: Calendar = .current) -> [AgendaItem] {
+        let today = cal.startOfDay(for: now), d = cal.startOfDay(for: day)
+        var items: [AgendaItem] = []
+        if d >= today {
+            let snappedToday = cal.isDate(d, inSameDayAs: now)
+                && stickers.contains { $0.imageID != nil && $0.fromName == nil && cal.isDate($0.date, inSameDayAs: now) }
+            items.append(AgendaItem(id: "snap", time: snapWindowText, tint: MTA.pink, title: "Daily Snap",
+                                    subtitle: snappedToday ? "Done today ✓" : "A random moment in your window",
+                                    kind: .snap, state: snappedToday ? .done : .upcoming))
+        }
+        if let goal, let plan {
+            _ = goal
+            let all = plan.sessions(calendar: cal)
+            let size = goalPack?.stickers.count ?? 12
+            let earned = Set(packProgress?.earned ?? [])
+            for (i, block) in all.enumerated() where cal.isDate(block.start, inSameDayAs: d) {
+                let n = i % size + 1, holo = i >= size
+                let length = block.minutes % 60 == 0 ? "\(block.minutes / 60) h" : "\(block.minutes) min"
+                let state: AgendaItem.State = earned.contains(block.id) ? .done
+                    : canStart(block, now: now) ? .startable
+                    : block.start.addingTimeInterval(PackProgress.lateStart) < now ? .missed : .upcoming
+                let sub = switch state {
+                case .done: "Done ✓ · sticker \(n) of \(size)\(holo ? " holo" : "")"
+                case .missed: "Missed · sticker \(n) still to earn"
+                default: "Earns sticker \(n) of \(size)\(holo ? " (holo)" : "")"
+                }
+                items.append(AgendaItem(id: block.id, time: block.start.formatted(date: .omitted, time: .shortened),
+                                        tint: MTA.newBlue, title: "Focus · \(length) · locked", subtitle: sub,
+                                        kind: .block(block), state: state))
+            }
+        }
+        if cal.isDate(d, inSameDayAs: now), !items.contains(where: { if case .block = $0.kind { return true }; return false }) {
+            items.append(AgendaItem(id: "free", time: "Any time", tint: MTA.ink, title: "Focus",
+                                    subtitle: "A block of your own", kind: .freeFocus, state: .startable))
+        }
+        // The deadline ahead: the goal's, or the countdown's when there's no goal.
+        let deadline = goal?.deadline ?? countdown.targetDate
+        let title = goal?.title ?? countdown.title
+        if d <= cal.startOfDay(for: deadline) {
+            let left = cal.dateComponents([.day], from: d, to: cal.startOfDay(for: deadline)).day ?? 0
+            items.append(AgendaItem(id: "deadline", time: cal.isDate(d, inSameDayAs: deadline)
+                                    ? deadline.formatted(date: .omitted, time: .shortened)
+                                    : deadline.formatted(.dateTime.month(.abbreviated).day()),
+                                    tint: MTA.red, title: title,
+                                    subtitle: left == 0 ? "Deadline today" : left == 1 ? "Deadline tomorrow" : "Deadline in \(left) days",
+                                    kind: .deadline))
+        }
+        return items
     }
 }

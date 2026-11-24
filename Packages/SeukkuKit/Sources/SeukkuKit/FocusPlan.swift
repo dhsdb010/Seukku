@@ -20,6 +20,21 @@ public enum GoalHorizon: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// The kind of plan a deadline calls for, from how far away it is (the New goal screen only asks for a
+    /// date and time): later today → back-to-back blocks; today → two blocks; up to 2 weeks → every day;
+    /// up to 2 months → weekdays; further → three days a week.
+    public static func inferred(deadline: Date, now: Date, calendar: Calendar = .current) -> GoalHorizon {
+        if calendar.isDate(deadline, inSameDayAs: now) {
+            return deadline.timeIntervalSince(now) <= 6 * 3600 ? .tHour : .day
+        }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: deadline)).day ?? 0
+        switch days {
+        case ...14: return .dDay
+        case ...62: return .month
+        default: return .year
+        }
+    }
+
     /// The default deadline for a horizon, counted from `now` (D-day and T-hour are picked by the user).
     public func defaultDeadline(from now: Date, calendar: Calendar = .current) -> Date {
         let c = calendar

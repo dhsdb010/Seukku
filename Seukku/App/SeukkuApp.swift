@@ -86,7 +86,10 @@ struct RootView: View {
                 case .closeFriends: CloseFriendsView()
                 case .shop: ShopHomeView()
                 case .goal: GoalSetupView()
-                case .goalCalendar: GoalCalendarView(openGoal: { path.append(.goal) })
+                case .goalCalendar: GoalCalendarView(openGoal: { path.append(.goal) },
+                                                     openCamera: { cover = .snap(startAtCutout: false) },
+                                                     openPack: { path.append(.packBoard) },
+                                                     openFocus: { if model.focus?.isRunning() == true { cover = .focus } else { focusSheet = true } })
                 case .packBoard: PackBoardView(openGoal: { path.append(.goal) },
                                                openAllStickers: { path.append(.stickerBook) },
                                                onStarted: { cover = .focus })

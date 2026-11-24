@@ -77,7 +77,19 @@ The proof is basic geometry. A real collectible needs a modelled `.usdz` asset w
 
 ## 5. Built 2026-11-17
 
-- **Home:** once a goal is saved, a "G" row leads TODAY (next block · stickers so far) and opens the pack board.
+- **Home (v0.9, 2026-11-24):** the calendar block replaced the TODAY list.
+  - **This week:** a strip of days, each marked done, missed, today, planned or deadline. Tapping it, or "Month ›", opens the calendar.
+  - **Today's agenda** (`AppModel.agenda(for:)`): the Daily Snap window, today's planned blocks (with Start when one can be started), "Focus · any time" when nothing is planned, and the deadline ahead.
+  - Sticker Book, Friends and Shop sit below.
+  - Home redraws every minute, so the D-count stays right when the day changes with the app open.
+- **By when (G1 v2, 2026-11-24):** the horizon buttons were removed. A date card (left) opens a calendar; a time card (right) opens a time wheel with "Any time that day" (due by the end of that day). A red D-count sits next to the label, and the open card turns black.
+  - The kind of plan now comes from how far away the deadline is (`GoalHorizon.inferred`):
+    - later today, within 6 h → back-to-back 25-min blocks;
+    - today → 2 × 50 min;
+    - up to 2 weeks → every day;
+    - up to 2 months → weekdays;
+    - further → three days a week.
+- **Calendar (G5 v2):** a slim black goal bar replaced the poster. Tap any day for its agenda: snap, blocks with their sticker number (done, missed or upcoming), and the deadline.
 - **Home links:** the D-13 card opens **G1 · New goal**, the streak card opens **G5 · Calendar**, and the Sticker Book row opens **G6 · Pack board**. "All stickers" there leads to the old Sticker Book.
 - **G1 (`GoalSetupView`):**
   - It starts from the countdown as a D-day goal; the horizon chips reset the deadline.

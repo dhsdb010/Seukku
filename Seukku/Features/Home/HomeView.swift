@@ -1,9 +1,10 @@
 import SwiftUI
 import SeukkuKit
 
-/// 01 Home: v0.5 MTA (Figma page "v0.5 MTA", frame "01 Home").
-/// Title, sync label, Lock preview (cols 1–2) beside two black stat cards (cols 3–4),
-/// the TODAY list, and one New Blue action.
+/// 01 Home: v0.9 MTA (Figma "v0.8 App · MTA screens + UI flow", frame "01 Home · v0.9 · calendar block").
+/// Title, sync label, Lock preview (cols 1–2) beside two black stat cards (cols 3–4), the calendar block
+/// (this week + today's agenda), the other rows, and one New Blue action.
+/// Redrawn once a minute so the D-count and the agenda stay right when the day changes with the app open.
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     var openStudio: () -> Void
@@ -20,6 +21,10 @@ struct HomeView: View {
     @State private var previewHeight: CGFloat = 0
 
     var body: some View {
+        TimelineView(.everyMinute) { ctx in content(now: ctx.date) }
+    }
+
+    private func content(now: Date) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
@@ -38,7 +43,7 @@ struct HomeView: View {
 
                     VStack(spacing: 16) {
                         Button(action: openGoal) {
-                            MTAStatCard(letter: "D", color: MTA.red, value: model.countdown.dLabel(),
+                            MTAStatCard(letter: "D", color: MTA.red, value: model.countdown.dLabel(from: now),
                                         label: countdownParts.label, subline: countdownParts.subline)
                         }
                         .buttonStyle(.plain)
@@ -57,29 +62,23 @@ struct HomeView: View {
                 .padding(.top, 10)
 
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Today").mtaLabel()
+                    Text("This week").mtaLabel()
                     Spacer()
-                    MTALinkButton(title: "Edit countdown", action: openCountdown)
+                    MTALinkButton(title: "Month ›", action: openCalendar)
                 }
                 .padding(.top, 14)
 
+                calendarBlock(now: now)
+
                 MTAListCard {
-                    if let goal = model.goal {
-                        // The goal row from the Figma Home ("G"): the next planned block and the pack so far.
-                        MTAListRow(letter: "G", color: MTA.newBlue, title: goal.title,
-                                   subtitle: goalSubtitle, action: openPack)
-                    }
-                    TimelineView(.periodic(from: .now, by: 1)) { t in
-                        MTAListRow(letter: "T", color: MTA.ink, title: "Focus timer",
-                                   subtitle: focusSubtitle(at: t.date), divider: model.goal != nil, action: openFocus)
-                    }
                     MTAListRow(letter: "S", color: MTA.pink, title: "Sticker Book",
-                               subtitle: stickerSubtitle, divider: true, action: openPack)
+                               subtitle: stickerSubtitle, action: openPack)
                     MTAListRow(letter: "F", color: MTA.yellow, letterColor: MTA.ink, title: "Friends",
                                subtitle: "Shows from close friends", divider: true, action: openFriends)
                     MTAListRow(letter: "M", color: MTA.ink, title: "Sticker Shop",
                                subtitle: "Stickers and packs from artists", divider: true, action: openShop)
                 }
+                .padding(.top, 16)
             }
             .padding(.horizontal, MTA.margin)
             .padding(.bottom, 24)
@@ -124,6 +123,62 @@ struct HomeView: View {
         return (parts[0], parts.dropFirst().joined(separator: " · ") + " · " + date)
     }
 
+    // MARK: Calendar block (this week + today's agenda)
+
+    private func calendarBlock(now: Date) -> some View {
+        let cal = Calendar.current
+        let week = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? now
+        let days = (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: week) }
+        var items = model.agenda(for: now, now: now)
+        if let s = model.focus, s.isRunning(at: now) {
+            // A block that's running comes first, in place of the free "Focus" row.
+            items.removeAll { $0.id == "free" }
+            items.insert(AgendaItem(id: "running", time: "Now", tint: MTA.ink, title: "Focus · running",
+                                    subtitle: "\(Int((s.remaining(at: now) / 60).rounded(.up))) min left · tap to open",
+                                    kind: .freeFocus), at: 0)
+        }
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(days, id: \.self) { day in
+                    VStack(spacing: 6) {
+                        Text(day.formatted(.dateTime.weekday(.narrow))).font(.system(size: 11, weight: .bold)).foregroundStyle(MTA.inkSoft)
+                        DayDot(day: day, mark: model.dayMark(day, now: now), size: 38)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 12)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: openCalendar)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("This week")
+            .accessibilityAddTraits(.isButton)
+
+            Rectangle().fill(MTA.divider).frame(height: 1).padding(.horizontal, 16)
+            Text("Today · \(now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))")
+                .mtaLabel(MTA.inkSoft).padding(.horizontal, 16).padding(.top, 12)
+            AgendaList(items: items, onStart: start, onOpen: open)
+        }
+        .background(RoundedRectangle(cornerRadius: MTA.cardRadius).fill(.white))
+        .padding(.top, 8)
+    }
+
+    private func start(_ item: AgendaItem) {
+        switch item.kind {
+        case .block(let block): Task { await model.startPlannedBlock(block); openFocus() }
+        default: openFocus()
+        }
+    }
+
+    private func open(_ item: AgendaItem) {
+        switch item.kind {
+        case .snap: openCamera()
+        case .block: openPack()
+        case .deadline: if model.goal == nil { openCountdown() } else { openGoal() }
+        case .freeFocus: openFocus()
+        }
+    }
+
     private var goalSubtitle: String {
         let pack = model.goalPack
         let have = "\(model.packProgress?.collected ?? 0)/\(pack?.stickers.count ?? 0) stickers"
@@ -138,6 +193,7 @@ struct HomeView: View {
         let n = model.stickers.count
         let new = model.stickers.filter { Calendar.current.isDateInToday($0.date) }.count
         let base = n == 1 ? "1 sticker" : "\(n) stickers"
+        if let pack = model.goalPack { return "\(base) · \(model.packProgress?.collected ?? 0)/\(pack.stickers.count) \(pack.title)" }
         return new > 0 ? "\(base) · \(new) new" : base
     }
 

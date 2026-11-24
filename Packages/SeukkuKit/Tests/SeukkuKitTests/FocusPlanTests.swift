@@ -115,4 +115,13 @@ import Testing
         #expect(PackProgress.suggestedPack(for: 2, in: packs)?.stickers.count == 3)   // smallest when none fits
         #expect(packs.allSatisfy { ShopCatalog.sample.artist($0.artistID) != nil && $0.price.isFree })
     }
+
+    @Test func theDeadlineDecidesTheKindOfPlan() {
+        let now = day(2026, 11, 24, 14)
+        #expect(GoalHorizon.inferred(deadline: day(2026, 11, 24, 17), now: now, calendar: cal) == .tHour)   // 3 h away
+        #expect(GoalHorizon.inferred(deadline: day(2026, 11, 24, 23, 59), now: now, calendar: cal) == .day)
+        #expect(GoalHorizon.inferred(deadline: day(2026, 11, 30, 21), now: now, calendar: cal) == .dDay)
+        #expect(GoalHorizon.inferred(deadline: day(2027, 1, 13, 21), now: now, calendar: cal) == .month)
+        #expect(GoalHorizon.inferred(deadline: day(2027, 6, 1), now: now, calendar: cal) == .year)
+    }
 }
