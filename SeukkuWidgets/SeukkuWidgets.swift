@@ -136,27 +136,43 @@ struct CountdownLiveActivity: Widget {
         ActivityConfiguration(for: CountdownActivityAttributes.self) { context in
             CountdownBannerView(title: context.attributes.title,
                                 targetDate: context.state.targetDate,
-                                startDate: context.state.startDate,
-                                sticker: context.state.sticker)
-                .activityBackgroundTint(Theme.paper)
-                .activitySystemActionForegroundColor(Theme.ink)
+                                startDate: context.state.startDate)
+                .activityBackgroundTint(.black)
+                .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
-            DynamicIsland {
+            let c = Countdown(title: context.attributes.title, targetDate: context.state.targetDate,
+                              startDate: context.state.startDate, category: .exam)
+            let days = c.daysLeft()
+            return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    StickerView(context.state.sticker, tint: StickerView.defaultTint(context.state.sticker)).frame(width: 44, height: 44)
+                    BurstSticker(text: days > 0 ? "\(days)" : "D", size: 52).padding(.leading, 4).padding(.top, 4)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(context.attributes.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(c.dLabel()).font(.focusNumber(40)).tracking(-0.4).lineLimit(1)
+                        LALabel(text: (context.attributes.title.components(separatedBy: " · ").first ?? "")
+                                + " · " + c.targetDate.formatted(.dateTime.month(.abbreviated).day()))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(context.state.targetDate, style: .relative).font(.numeral(22))
+                    VStack(alignment: .leading, spacing: 8) {
+                        Capsule().fill(LAPalette.track).frame(height: 4)
+                            .overlay(alignment: .leading) {
+                                GeometryReader { g in Capsule().fill(LAPalette.red).frame(width: g.size.width * c.progress()) }
+                            }
+                        if c.targetDate > .now {
+                            Text(c.targetDate, style: .relative).font(.system(size: 12)).foregroundStyle(LAPalette.muted)
+                        }
+                    }
+                    .padding(.horizontal, 14).padding(.bottom, 4)
                 }
             } compactLeading: {
-                StickerView(context.state.sticker, tint: StickerView.defaultTint(context.state.sticker)).frame(width: 20, height: 20)
+                BurstSticker(text: "", size: 20)
             } compactTrailing: {
-                Text(Countdown(title: "", targetDate: context.state.targetDate, category: .exam).dLabel()).font(.numeral(13))
+                Text(c.dLabel()).font(.focusNumber(15)).monospacedDigit()
             } minimal: {
-                StickerView(context.state.sticker, tint: StickerView.defaultTint(context.state.sticker)).frame(width: 20, height: 20)
+                Text(days > 0 ? "\(min(days, 99))" : "D").font(.focusNumber(13))
             }
         }
     }
@@ -228,34 +244,78 @@ struct FocusWidgetView: View {
 struct FocusLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: FocusActivityAttributes.self) { context in
-            FocusBannerView(startDate: context.state.startDate, endDate: context.state.endDate, endedEarly: context.state.endedEarly)
-                .activityBackgroundTint(FocusPalette.ink)
+            FocusBannerView(attributes: context.attributes, state: context.state,
+                            phase: FocusPhase(context.state, isStale: context.isStale))
+                .activityBackgroundTint(.black)
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
-            let range = context.state.startDate...context.state.endDate
+            let state = context.state
+            let phase = FocusPhase(state, isStale: context.isStale)
+            let range = state.startDate...max(state.startDate, state.endDate)
+            let minutes = Int((range.upperBound.timeIntervalSince(range.lowerBound) / 60).rounded())
+            let reward = context.attributes.shownReward
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    ProgressView(timerInterval: range, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
-                        .progressViewStyle(.circular).tint(FocusPalette.red).frame(width: 40, height: 40)
+                    Group {
+                        switch phase {
+                        case .running: LARewardRing(reward: reward, range: range, size: 52)
+                        case .stopped: LARewardRing(reward: reward, fraction: state.developed ?? 0, size: 52)
+                        case .done: LARewardRing(reward: reward, fraction: 1, holo: true, size: 52)
+                        }
+                    }
+                    .padding(.leading, 4).padding(.top, 4)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text("Focus · \(context.attributes.minutes) min").font(.system(size: 13, weight: .semibold))
+                    VStack(alignment: .leading, spacing: 2) {
+                        if phase == .running {
+                            Text(timerInterval: range, countsDown: true).font(.focusNumber(40)).tracking(-0.4).monospacedDigit()
+                        } else {
+                            Text(focusLength(range.upperBound.timeIntervalSince(range.lowerBound))).font(.focusNumber(40)).tracking(-0.4)
+                        }
+                        LALabel(text: phase == .running ? "Ends " + state.endDate.formatted(date: .omitted, time: .shortened)
+                                : phase == .stopped ? "Stopped" : "Done")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text("ends \(context.state.endDate.formatted(date: .omitted, time: .shortened))")
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                    LALabel(text: context.attributes.sideLabel,
+                            color: context.attributes.badge != nil ? LAPalette.yellow : LAPalette.muted)
+                        .padding(.top, 8).padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(timerInterval: range, countsDown: true).font(.focusNumber(34)).monospacedDigit()
+                    VStack(alignment: .leading, spacing: 6) {
+                        switch phase {
+                        case .running: LARuler(minutes: minutes, range: range)
+                        case .stopped: LARuler(minutes: minutes, fraction: state.developed ?? 0)
+                        case .done: LARuler(minutes: minutes, fraction: 1)
+                        }
+                        Text(context.attributes.badge.map { "Planned block · \($0)" } ?? "Free block · \(focusLength(Double(context.attributes.minutes) * 60))")
+                            .font(.system(size: 12)).foregroundStyle(LAPalette.muted)
+                    }
+                    .padding(.horizontal, 14).padding(.bottom, 4)
                 }
             } compactLeading: {
-                ProgressView(timerInterval: range, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
-                    .progressViewStyle(.circular).tint(FocusPalette.red)
+                if phase == .running {
+                    ProgressView(timerInterval: range, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                        .progressViewStyle(.circular).tint(LAPalette.red)
+                } else {
+                    Image(systemName: phase == .done ? "checkmark.circle.fill" : "pause.circle.fill").foregroundStyle(LAPalette.red)
+                }
             } compactTrailing: {
-                Text(timerInterval: range, countsDown: true).font(.focusNumber(13)).monospacedDigit().frame(maxWidth: 44)
+                if phase == .running {
+                    Text(timerInterval: range, countsDown: true)
+                        .font(.focusNumber(15)).monospacedDigit()
+                        .frame(width: minutes >= 60 ? 66 : 52, alignment: .trailing)
+                } else {
+                    Text(phase == .done ? "Done" : "\(minutes)m").font(.focusNumber(15))
+                }
             } minimal: {
-                ProgressView(timerInterval: range, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
-                    .progressViewStyle(.circular).tint(FocusPalette.red)
+                if phase == .running {
+                    ProgressView(timerInterval: range, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                        .progressViewStyle(.circular).tint(LAPalette.red)
+                } else {
+                    Image(systemName: phase == .done ? "checkmark" : "pause.fill").foregroundStyle(LAPalette.red)
+                }
             }
         }
     }

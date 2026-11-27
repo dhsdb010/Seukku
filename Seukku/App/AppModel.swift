@@ -327,7 +327,11 @@ final class AppModel {
     func startFocus(minutes: Int, style: FocusStyle = .ruler, reward: FocusReward = .preferred,
                     planned: FocusSession.PlannedRef? = nil) async {
         reward.savePreferred()
-        focus = await FocusController.start(minutes: minutes, style: style, reward: reward, planned: planned)
+        // A planned block names the pack sticker it earns on the Live Activity.
+        let badge = packProgress.map { p in
+            p.next.holo ? "Holo sticker \(p.next.index + 1)" : "Sticker \(p.next.index + 1) of \(p.size)"
+        }
+        focus = await FocusController.start(minutes: minutes, style: style, reward: reward, planned: planned, badge: badge)
         WidgetCenter.shared.reloadAllTimelines()
     }
 

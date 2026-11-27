@@ -29,6 +29,7 @@ struct SeukkuApp: App {
             model.refreshFocus()
             model.refreshSyncState()
             Task { await FocusController.finishIfDue() }
+            Task { await CountdownActivityController.refresh() }
             Task { await CalendarSnapshotService.refresh(model: model) }
         }
     }

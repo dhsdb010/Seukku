@@ -43,7 +43,7 @@ struct StartCountdownActivityIntent: LiveActivityIntent {
 
 #if canImport(ActivityKit)
 enum CountdownActivityController {
-    static func start(countdown: Countdown, sticker: StarterSticker = .mug) async {
+    static func start(countdown: Countdown, sticker: StarterSticker = .star) async {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         for activity in Activity<CountdownActivityAttributes>.activities {
             await activity.end(nil, dismissalPolicy: .immediate)
@@ -51,8 +51,23 @@ enum CountdownActivityController {
         let state = CountdownActivityAttributes.ContentState(targetDate: countdown.targetDate, startDate: countdown.startDate, sticker: sticker)
         _ = try? Activity.request(
             attributes: CountdownActivityAttributes(title: countdown.title),
-            content: .init(state: state, staleDate: countdown.targetDate)
+            content: .init(state: state, staleDate: staleDate(for: countdown.targetDate))
         )
+    }
+
+    /// Re-renders the banner so its D-count is today's. Called when the app opens and when the daily
+    /// wallpaper Shortcut runs (the banner can't redraw itself at midnight; it only goes stale then).
+    static func refresh() async {
+        for activity in Activity<CountdownActivityAttributes>.activities {
+            let state = activity.content.state
+            await activity.update(.init(state: state, staleDate: staleDate(for: state.targetDate)))
+        }
+    }
+
+    /// Next midnight, or the target if that comes first.
+    static func staleDate(for target: Date, now: Date = .now) -> Date {
+        let midnight = Calendar.current.startOfDay(for: now).addingTimeInterval(86_400)
+        return min(midnight, max(target, now))
     }
 }
 #endif
@@ -99,7 +114,7 @@ enum FocusController {
 
     @discardableResult
     static func start(minutes: Int, style: FocusStyle = .disc, reward: FocusReward? = nil,
-                      planned: FocusSession.PlannedRef? = nil, now: Date = .now) async -> FocusSession {
+                      planned: FocusSession.PlannedRef? = nil, badge: String? = nil, now: Date = .now) async -> FocusSession {
         let session = FocusSession(startDate: now, minutes: minutes, style: style, reward: reward, planned: planned)
         try? SharedStore.shared.saveFocus(session)
         await scheduleDoneNotification(for: session)
@@ -109,7 +124,8 @@ enum FocusController {
             let state = FocusActivityAttributes.ContentState(startDate: session.startDate, endDate: session.endDate)
             do {
                 _ = try Activity.request(
-                    attributes: FocusActivityAttributes(sessionID: session.id, minutes: session.minutes),
+                    attributes: FocusActivityAttributes(sessionID: session.id, minutes: session.minutes,
+                                                         reward: reward ?? .default, badge: planned == nil ? nil : badge),
                     content: .init(state: state, staleDate: session.endDate)
                 )
             } catch {
@@ -143,16 +159,29 @@ enum FocusController {
         try? SharedStore.shared.saveFocus(session)
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [doneNotificationID])
         #if canImport(ActivityKit)
-        await endAllActivities()
+        // Leave the "stopped" banner up for a while (no guilt copy), then let it go.
+        let state = FocusActivityAttributes.ContentState(startDate: session.startDate, endDate: now, endedEarly: true,
+                                                         developed: FocusReward.developed(session, at: now))
+        for activity in Activity<FocusActivityAttributes>.activities {
+            if activity.attributes.sessionID == session.id {
+                await activity.end(.init(state: state, staleDate: nil), dismissalPolicy: .after(now.addingTimeInterval(15 * 60)))
+            } else {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+        }
         #endif
     }
 
-    /// Clears the Live Activity once a block is over (it can't remove itself when the timer hits 0).
+    /// Clears the Live Activity once a block is over and the app is open (the reward is collected there).
+    /// Until then the banner shows "Done" by itself: it goes stale at the end time.
     static func finishIfDue(now: Date = .now) async {
         #if canImport(ActivityKit)
         guard let session = SharedStore.shared.loadFocus(), !session.isRunning(at: now) else { return }
         for activity in Activity<FocusActivityAttributes>.activities where activity.attributes.sessionID == session.id {
-            await activity.end(nil, dismissalPolicy: .default)
+            guard !activity.content.state.endedEarly else { continue }   // the stopped banner clears itself
+            var state = activity.content.state
+            state.finished = true
+            await activity.end(.init(state: state, staleDate: nil), dismissalPolicy: .immediate)
         }
         #endif
     }

@@ -37,6 +37,8 @@ struct GetWallpaperImageIntent: AppIntent {
         }
         // The Shortcut is about to set this as the Lock Screen: that's what "Synced" means on Home.
         UserDefaults(suiteName: SharedStore.appGroupID)?.set(Date(), forKey: "wallpaperFetchedAt")
+        // Runs once a day from the user's automation: also bring the countdown banner's D-count up to date.
+        await CountdownActivityController.refresh()
         return .result(value: IntentFile(fileURL: url, filename: "seukku-wallpaper.png", type: .png))
     }
 

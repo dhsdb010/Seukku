@@ -69,10 +69,10 @@ struct LockScreenView: View {
             .padding(.top, 8 * s)
             Spacer(minLength: 0)
             if model.showsLiveActivity {
-                CountdownBannerView(title: c.title, targetDate: c.targetDate, startDate: c.startDate, sticker: .mug, now: now)
-                    .frame(width: 370, height: 96)
-                    .background(RoundedRectangle(cornerRadius: 24).fill(Theme.paper))
-                    .scaledDesign(s, size: CGSize(width: 370, height: 96))
+                CountdownBannerView(title: c.title, targetDate: c.targetDate, startDate: c.startDate, now: now)
+                    .frame(width: 370, height: 128)
+                    .background(RoundedRectangle(cornerRadius: 24).fill(.black))
+                    .scaledDesign(s, size: CGSize(width: 370, height: 128))
             }
             HStack {
                 Circle().fill(.black.opacity(0.28)).frame(width: 50 * s, height: 50 * s)
