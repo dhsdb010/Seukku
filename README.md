@@ -3,7 +3,8 @@
 Decorate your iPhone Lock Screen like a diary (다꾸): countdowns, calendar and to-dos, photos and words, and a random **Daily Snap** that turns an object into a collectible sticker.
 
 - Plan and schedule: [PLAN.md](PLAN.md) (TestFlight beta target: Jan 31, 2027)
-- Design: [Figma: Seukku UI v0.1](https://www.figma.com/design/O4aRlNJyraSc752v9goyOh)
+- Design: [Figma: Seukku UI v0.1](https://www.figma.com/design/O4aRlNJyraSc752v9goyOh) · rules: [design/MTA_DESIGN_GUIDE.md](design/MTA_DESIGN_GUIDE.md) (primary) · [Swiss background](design/SWISS_DESIGN_GUIDE.md)
+- Next features (proposal): [design/GOALS_STICKERS_WIDGETS.md](design/GOALS_STICKERS_WIDGETS.md) · sample: [holographic sticker](design/samples/holo-dog-sticker-preview.png)
 
 ## Setup
 

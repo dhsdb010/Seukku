@@ -1,7 +1,8 @@
 import SwiftUI
 import SeukkuKit
 
-/// 04 Countdown & Widgets — edit the countdown and choose what shows on the Lock Screen.
+/// 04 Countdown — Swiss layout: grid nav bar, the D-day as a flush-left hero number,
+/// then short labeled groups. Edits are applied live; Save publishes them to the Lock Screen.
 struct CountdownEditorView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -9,96 +10,95 @@ struct CountdownEditorView: View {
 
     var body: some View {
         @Bindable var model = model
-        ScrollView {
-            VStack(spacing: 10) {
-                CardStack {
-                    HStack {
-                        TextField("Title", text: $model.countdown.title)
-                            .font(.system(size: 16, weight: .medium))
-                    }
-                    .padding(.horizontal, 16).padding(.vertical, 14)
-                    RowDivider()
-                    CardRow(title: "Target date", subtitle: "\(model.countdown.dLabel()) · \(model.countdown.daysLeft()) days left") {
-                        DatePicker("", selection: $model.countdown.targetDate, in: Date.now..., displayedComponents: [.date, .hourAndMinute])
-                            .labelsHidden()
-                    }
-                }
+        VStack(spacing: 0) {
+            GridNavBar(title: "Countdown") {
+                NavIconButton(systemImage: "chevron.left", label: "Back") { dismiss() }
+            } trailing: {
+                NavTextButton(title: "Save", action: save)
+            }
 
-                SectionLabel(text: "CATEGORY  ·  drives template & word ideas").padding(.top, 6)
-                HStack(spacing: 8) {
-                    ForEach(CountdownCategory.allCases) { c in
-                        ChipView(title: c.title, isSelected: model.countdown.category == c) { model.countdown.category = c }
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Space.s8) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Countdown").swissLabel()
+                        HeroNumber(text: model.countdown.dLabel(), size: 72)
+                        ProgressRule(progress: model.countdown.progress())
+                            .containerRelativeFrame(.horizontal) { w, _ in Grid.span(3, in: w) }
                     }
-                    Spacer(minLength: 0)
-                }
+                    .padding(.bottom, Theme.Space.s16)
+                    .accessibilityElement(children: .combine)
 
-                SectionLabel(text: "PREVIEW ON LOCK SCREEN").padding(.top, 6)
-                HStack(spacing: 10) {
-                    if model.showsCountdownRing {
-                        CountdownRingView(value: model.countdown.dLabel(), label: model.countdown.category.title.uppercased(), progress: model.countdown.progress())
-                    }
-                    RectWidgetView(header: "TODAY · \(model.todos.filter { !$0.isDone }.count) left") {
-                        ForEach(model.todos.prefix(2)) { t in
-                            Text("\(t.isDone ? "◉" : "○")  \(t.title)").font(.system(size: 14, weight: t.isDone ? .regular : .semibold)).opacity(t.isDone ? 0.6 : 1)
+                    CardStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Title").swissLabel()
+                            HStack {
+                                TextField("Title", text: $model.countdown.title)
+                                    .font(.headline)
+                                    .foregroundStyle(Theme.ink)
+                                Image(systemName: "pencil").foregroundStyle(Theme.inkMuted).accessibilityHidden(true)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        RowDivider()
+                        CardRow(title: "Date", subtitle: "\(model.countdown.daysLeft()) days left") {
+                            DatePicker("Target date", selection: $model.countdown.targetDate, in: Date.now..., displayedComponents: [.date, .hourAndMinute])
+                                .labelsHidden()
                         }
                     }
-                    CountdownRingView(value: "\(model.snapStreak)", label: "SNAPS", progress: Double(model.snapStreak % 7) / 7)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(14)
-                .background(RoundedRectangle(cornerRadius: Theme.Radius.md).fill(Theme.examGradient))
 
-                SectionLabel(text: "SHOW ON LOCK SCREEN").padding(.top, 6)
-                CardStack {
-                    CardRow(title: "Countdown ring widget", subtitle: "Small circle under the clock") {
-                        Toggle("", isOn: $model.showsCountdownRing).toggleStyle(MintToggleStyle())
+                    SectionLabel(text: "Category")
+                    FlowLayout(spacing: 8, lineSpacing: 0) {
+                        ForEach(CountdownCategory.allCases) { c in
+                            ChipView(title: c.title, isSelected: model.countdown.category == c) { model.countdown.category = c }
+                        }
                     }
-                    RowDivider()
-                    CardRow(title: "Live Activity banner", subtitle: "Color countdown + today's sticker. Lasts up to 8 h — tap the widget to restart.") {
-                        Toggle("", isOn: $model.showsLiveActivity).toggleStyle(MintToggleStyle())
-                    }
-                    RowDivider()
-                    CardRow(title: "Inline date line", subtitle: "Above the clock") {
-                        Toggle("", isOn: $model.showsInlineDate).toggleStyle(MintToggleStyle())
-                    }
-                }
 
-                SectionLabel(text: "CALENDAR & REMINDERS").padding(.top, 6)
-                CardStack {
-                    CardRow(title: calendarStatus.title, subtitle: calendarStatus.detail) {
-                        if calendarStatus.connected {
-                            Image(systemName: "checkmark").foregroundStyle(Theme.ink)
-                        } else {
-                            Button("Connect") {
-                                Task {
-                                    await CalendarSnapshotService.requestAccessAndRefresh(model: model)
-                                    calendarStatus = CalendarSnapshotService.statusText
+                    SectionLabel(text: "On the Lock Screen")
+                    CardStack {
+                        CardRow(title: "Countdown ring", subtitle: "Widget under the clock") {
+                            Toggle("Countdown ring", isOn: $model.showsCountdownRing).labelsHidden().toggleStyle(SwissToggleStyle())
+                        }
+                        RowDivider()
+                        CardRow(title: "Live Activity", subtitle: "Color banner, up to 8 h") {
+                            Toggle("Live Activity", isOn: $model.showsLiveActivity).labelsHidden().toggleStyle(SwissToggleStyle())
+                        }
+                        RowDivider()
+                        CardRow(title: "Date line", subtitle: "Above the clock") {
+                            Toggle("Date line", isOn: $model.showsInlineDate).labelsHidden().toggleStyle(SwissToggleStyle())
+                        }
+                    }
+
+                    SectionLabel(text: "Calendar & Reminders")
+                    CardStack {
+                        CardRow(title: calendarStatus.title, subtitle: calendarStatus.detail) {
+                            if calendarStatus.connected {
+                                Image(systemName: "checkmark").foregroundStyle(Theme.ink).accessibilityLabel("Connected")
+                            } else {
+                                NavTextButton(title: "Connect") {
+                                    Task {
+                                        await CalendarSnapshotService.requestAccessAndRefresh(model: model)
+                                        calendarStatus = CalendarSnapshotService.statusText
+                                    }
                                 }
                             }
-                            .font(.system(size: 15, weight: .semibold))
                         }
                     }
                 }
+                .padding(.horizontal, Grid.margin)
+                .padding(.top, Theme.Space.s16)
+                .padding(.bottom, Theme.Space.s32)
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 8)
-            .padding(.bottom, 32)
         }
         .background(Theme.studioBackground.ignoresSafeArea())
-        .navigationTitle("Countdown")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Save") {
-                    model.publishToWidgets()
-                    if model.showsLiveActivity {
-                        Task { await CountdownActivityController.start(countdown: model.countdown) }
-                    }
-                    dismiss()
-                }
-                .fontWeight(.semibold)
-                .foregroundStyle(Theme.accentPink)
-            }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private func save() {
+        model.publishToWidgets()
+        if model.showsLiveActivity {
+            Task { await CountdownActivityController.start(countdown: model.countdown) }
         }
+        dismiss()
     }
 }

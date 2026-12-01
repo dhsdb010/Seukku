@@ -81,7 +81,7 @@ Seukku.xcodeproj
 | T-60 | Dec 2 | Repo skeleton running | targets, App Group, SwiftData, CI build |
 | T-53 | Dec 9 | Studio canvas works | gestures, layers, safe zones, templates |
 | T-46 | Dec 16 | Widgets + countdown live | widgets, Live Activity, EventKit snapshot |
-| T-39 | Dec 23 | Sticker pipeline works | camera → cutout → Sticker Book |
+| T-39 | Dec 23 | Sticker pipeline works | camera → on-device Vision cutout (person/document modes, shape-sticker fallback, refine brush) → die-cut finish → Sticker Book · see `design/IMAGE_TO_STICKER.md` |
 | T-38…T-30 | Dec 24–Jan 1 | Holiday buffer | light: polish, catch-up only |
 | T-28 | Jan 3 | Daily Snap loop | random notification → camera → canvas |
 | T-21 | Jan 10 | Wallpaper sync ships | renderer, intent, Shortcut onboarding |

@@ -35,10 +35,15 @@ targets:
       properties:
         com.apple.security.application-groups:
           - group.app.seukku
+        com.apple.developer.usernotifications.time-sensitive: true
     info:
       path: Seukku/Info.plist
       properties:
         CFBundleDisplayName: Seukku
+        CFBundleURLTypes:
+          - CFBundleURLName: app.seukku.Seukku
+            CFBundleURLSchemes:
+              - seukku
         UILaunchScreen:
           UIColorName: StudioBackground
         UISupportedInterfaceOrientations:
@@ -48,6 +53,13 @@ targets:
         NSPhotoLibraryUsageDescription: Pick a photo to place on your Lock Screen design or turn into a sticker.
         NSCalendarsFullAccessUsageDescription: Seukku shows your next event on your Lock Screen widgets.
         NSRemindersFullAccessUsageDescription: Seukku shows today's reminders as a to-do widget on your Lock Screen.
+        NSLocalNetworkUsageDescription: Seukku finds a friend's iPhone nearby so you can give each other stickers.
+        NSNearbyInteractionUsageDescription: Seukku measures how close a friend's iPhone is, so a sticker is given when you touch the tops together.
+        # iCloud sharing of shows needs a paid team + the iCloud capability first (design/ICLOUD_SHARING.md).
+        SeukkuCloudKitEnabled: false
+        NSBonjourServices:
+          - _seukku-swap._tcp
+          - _seukku-swap._udp
         UIAppFonts:
           - Gaegu-Bold.ttf
     settings:

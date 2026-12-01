@@ -8,11 +8,11 @@ struct SyncOnboardingView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: Theme.Space.s24) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Put it on your Lock Screen").font(.system(size: 26, weight: .bold))
-                    Text("iOS doesn't let apps change your wallpaper directly, so Seukku uses a one-time Shortcut. Set it up once — then it's one tap, or fully automatic.")
-                        .font(.system(size: 15)).foregroundStyle(Theme.inkMuted)
+                    Text("Put it on your Lock Screen").font(.swissTitle).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                    Text("iOS has no wallpaper API, so Seukku uses a one-time Shortcut. After setup it's one tap, or automatic.")
+                        .font(.subheadline).foregroundStyle(Theme.inkMuted)
                 }
 
                 VStack(spacing: 8) {
@@ -26,11 +26,11 @@ struct SyncOnboardingView: View {
                 .accessibilityLabel("Shortcut: Get Today's Seukku Wallpaper, then Set Wallpaper Photo on the Lock Screen")
 
                 CardStack {
-                    step(1, "Add the Seukku Shortcut", "Opens the Shortcuts app with everything pre-filled.")
+                    step(1, "Add the Seukku Shortcut", "Opens Shortcuts with everything filled in.")
                     RowDivider()
-                    step(2, "Tap Apply in Studio", "Seukku renders your design and the Shortcut sets it as your Lock Screen.")
+                    step(2, "Tap Apply in Studio", "Seukku saves your design; the Shortcut sets it.")
                     RowDivider()
-                    step(3, "Optional: make it automatic", "Shortcuts → Automation → Time of Day → Run Immediately. Fresh stickers every morning.")
+                    step(3, "Optional: make it automatic", "Shortcuts → Automation → Time of Day → Run Immediately.")
                 }
 
                 VStack(spacing: 12) {
@@ -40,9 +40,10 @@ struct SyncOnboardingView: View {
                     }
                     GhostButton(title: "I'll do it later") { dismiss() }
                 }
-                .padding(.top, 8)
+                .padding(.top, Theme.Space.s8)
             }
-            .padding(24)
+            .padding(.horizontal, Grid.margin)
+            .padding(.vertical, Theme.Space.s32)
         }
         .background(Theme.studioBackground.ignoresSafeArea())
     }
@@ -51,7 +52,7 @@ struct SyncOnboardingView: View {
         HStack(spacing: 10) {
             RoundedRectangle(cornerRadius: 7).fill(color).frame(width: 28, height: 28)
                 .overlay(Text(glyph).font(.handwritten(18)).foregroundStyle(.white))
-            Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.white)
             Spacer()
         }
         .padding(12)
@@ -63,8 +64,8 @@ struct SyncOnboardingView: View {
             Circle().fill(Theme.ink).frame(width: 28, height: 28)
                 .overlay(Text("\(n)").font(.system(size: 14, weight: .bold)).foregroundStyle(.white))
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 16, weight: .semibold))
-                Text(detail).font(.system(size: 13)).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.headline).foregroundStyle(Theme.ink)
+                Text(detail).font(.footnote).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }

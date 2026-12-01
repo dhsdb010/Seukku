@@ -4,6 +4,27 @@ import CoreGraphics
 /// The built-in die-cut sticker shapes (mirrors the `Sticker/*` components in Figma).
 public enum StarterSticker: String, Codable, CaseIterable, Sendable {
     case star, heart, cloud, mug
+
+    /// Bounds of the drawn shape inside its 100×100 design space, as a unit rect (0...1).
+    /// Used to fit the selection box to the visible sticker instead of its square frame.
+    public var visibleBounds: CGRect {
+        switch self {
+        case .star: CGRect(x: 0.05, y: 0.06, width: 0.90, height: 0.85)
+        case .heart: CGRect(x: 0.06, y: 0.08, width: 0.88, height: 0.80)
+        case .cloud: CGRect(x: 0.06, y: 0.14, width: 0.90, height: 0.64)
+        case .mug: CGRect(x: 0.20, y: 0.36, width: 0.64, height: 0.52)
+        }
+    }
+
+    /// Palette name (see `Theme.tint(_:)`) each starter sticker uses by default.
+    public var defaultTintName: String {
+        switch self {
+        case .star: "butter"
+        case .heart: "pink"
+        case .cloud: "sky"
+        case .mug: "lilac"
+        }
+    }
 }
 
 public enum LayerKind: Codable, Hashable, Sendable {
@@ -17,6 +38,17 @@ public enum LayerKind: Codable, Hashable, Sendable {
     case word(String)
     /// A washi-tape strip.
     case tape(tint: String)
+
+    /// Human-readable name for the Layers list and VoiceOver.
+    public var displayName: String {
+        switch self {
+        case .starter(let k, _): "\(k.rawValue.capitalized) sticker"
+        case .collected: "Daily Snap sticker"
+        case .word(let t): "“\(t)”"
+        case .tape: "Washi tape"
+        case .photo(_, let c): "Photo · \(c)"
+        }
+    }
 }
 
 /// One item on the Lock Screen Studio canvas.

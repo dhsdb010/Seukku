@@ -10,30 +10,41 @@ struct LockScreenView: View {
     var showsSafeZones = false
     /// When non-nil the canvas is editable and this tracks the selected layer.
     var selection: Binding<UUID?>? = nil
-    var now: Date = .now
+    /// Set while a sticker is being dragged; zone labels only appear then (quiet canvas otherwise).
+    var isDragging: Binding<Bool>? = nil
+    /// Fixed time (snapshots). Nil = live: the preview clock ticks every minute.
+    var now: Date? = nil
 
     var body: some View {
         GeometryReader { geo in
             let s = geo.size.width / SafeZones.referenceSize.width
             ZStack(alignment: .topLeading) {
                 WallpaperView(template: model.template, s: s)
+                    // Tapping empty wallpaper deselects (editable canvas only). Lives on the background,
+                    // not the container, so it never competes with a sticker's own gestures.
+                    .contentShape(Rectangle())
+                    .gesture(selection == nil ? nil : TapGesture().onEnded { selection?.wrappedValue = nil })
                 ForEach(model.board.layers) { layer in
                     CanvasLayerView(layer: layer, canvasSize: geo.size, s: s,
                                     isSelected: selection?.wrappedValue == layer.id,
-                                    selection: selection)
+                                    selection: selection, isDragging: isDragging)
                 }
-                if showsSystemLayer { systemLayer(s: s, width: geo.size.width) }
+                if showsSystemLayer {
+                    if let now {
+                        systemLayer(s: s, width: geo.size.width, now: now)
+                    } else {
+                        TimelineView(.everyMinute) { ctx in systemLayer(s: s, width: geo.size.width, now: ctx.date) }
+                    }
+                }
                 if showsSafeZones { safeZones(size: geo.size, s: s) }
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .clipped()
-            .contentShape(Rectangle())
-            .onTapGesture { selection?.wrappedValue = nil }
         }
         .aspectRatio(SafeZones.referenceSize.width / SafeZones.referenceSize.height, contentMode: .fit)
     }
 
-    @ViewBuilder private func systemLayer(s: CGFloat, width: CGFloat) -> some View {
+    @ViewBuilder private func systemLayer(s: CGFloat, width: CGFloat, now: Date) -> some View {
         let c = model.countdown
         VStack(spacing: 0) {
             Text(model.showsInlineDate
@@ -58,10 +69,10 @@ struct LockScreenView: View {
             .padding(.top, 8 * s)
             Spacer(minLength: 0)
             if model.showsLiveActivity {
-                CountdownBannerView(title: c.title, targetDate: c.targetDate, startDate: c.startDate, sticker: .mug, now: now, live: false)
-                    .frame(width: 370, height: 96)
-                    .background(RoundedRectangle(cornerRadius: 24).fill(Theme.paper))
-                    .scaledDesign(s, size: CGSize(width: 370, height: 96))
+                CountdownBannerView(title: c.title, targetDate: c.targetDate, startDate: c.startDate, now: now)
+                    .frame(width: 370, height: 128)
+                    .background(RoundedRectangle(cornerRadius: 24).fill(.black))
+                    .scaledDesign(s, size: CGSize(width: 370, height: 128))
             }
             HStack {
                 Circle().fill(.black.opacity(0.28)).frame(width: 50 * s, height: 50 * s)
@@ -77,23 +88,27 @@ struct LockScreenView: View {
     }
 
     @ViewBuilder private func safeZones(size: CGSize, s: CGFloat) -> some View {
+        let showLabels = isDragging?.wrappedValue ?? false
         ForEach(SafeZone.allCases, id: \.self) { zone in
             let r = SafeZones.rect(for: zone)
-            RoundedRectangle(cornerRadius: 10 * s)
-                .fill(.white.opacity(0.08))
-                .overlay(RoundedRectangle(cornerRadius: 10 * s).stroke(.white.opacity(0.9), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
+            RoundedRectangle(cornerRadius: 8 * s)
+                .stroke(.white.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
                 .overlay(alignment: .topLeading) {
-                    Text(zone.title)
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(0.92)))
-                        .offset(x: 6, y: -8)
+                    if showLabels {
+                        Text(zone.title)
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(Theme.ink)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(0.92)))
+                            .offset(x: 6, y: -8)
+                            .transition(.opacity)
+                    }
                 }
                 .frame(width: r.width * size.width, height: r.height * size.height)
                 .offset(x: r.minX * size.width, y: r.minY * size.height)
                 .allowsHitTesting(false)
         }
+        .animation(.easeOut(duration: 0.15), value: showLabels)
     }
 }
 
@@ -126,6 +141,7 @@ struct CanvasLayerView: View {
     var s: CGFloat
     var isSelected: Bool
     var selection: Binding<UUID?>?
+    var isDragging: Binding<Bool>? = nil
 
     @GestureState private var drag: CGSize = .zero
     @GestureState private var pinch: CGFloat = 1
@@ -134,15 +150,23 @@ struct CanvasLayerView: View {
     private var baseWidth: CGFloat { layer.width * canvasSize.width }
 
     var body: some View {
+        let scale = layer.scale * pinch
         content
-            .scaleEffect(layer.scale * pinch)
+            .scaleEffect(scale)
+            // The chrome sits outside scaleEffect (so handles keep their size) but inside
+            // rotationEffect (so the box turns with the sticker); it scales its own frame instead.
+            .overlay { if isSelected { selectionChrome(scale: scale) } }
             .rotationEffect(.degrees(layer.rotationDegrees) + twist)
-            .overlay { if isSelected { selectionChrome } }
             .position(x: layer.center.x * canvasSize.width + drag.width,
                       y: layer.center.y * canvasSize.height + drag.height)
-            .gesture(selection == nil ? nil : editGesture)
-            .onTapGesture { selection?.wrappedValue = layer.id }
-            .accessibilityLabel(accessibilityName)
+            // Gestures only on the editable canvas, so read-only previews pass taps through.
+            .gesture(selection == nil ? nil : dragGesture)
+            .simultaneousGesture(selection == nil ? nil : pinchGesture)
+            .simultaneousGesture(selection == nil ? nil : rotateGesture)
+            .simultaneousGesture(selection == nil ? nil : TapGesture().onEnded { selection?.wrappedValue = layer.id })
+            .accessibilityLabel(layer.kind.displayName)
+            // GestureState resets on cancel too, so this also clears the flag when a drag is interrupted.
+            .onChange(of: drag == .zero) { _, idle in if idle { isDragging?.wrappedValue = false } }
     }
 
     @ViewBuilder private var content: some View {
@@ -150,7 +174,7 @@ struct CanvasLayerView: View {
         case .starter(let kind, let tint):
             StickerView(kind, tint: Theme.tint(tint)).frame(width: baseWidth, height: baseWidth)
         case .collected(let id):
-            if let image = UIImage(contentsOfFile: SharedStore.shared.stickerURL(id).path) {
+            if let image = model.stickerImage(id) {
                 Image(uiImage: image).resizable().scaledToFit().frame(width: baseWidth)
             } else {
                 StickerView(.mug, tint: Theme.snapBlue).frame(width: baseWidth, height: baseWidth)
@@ -177,52 +201,64 @@ struct CanvasLayerView: View {
         }
     }
 
-    private var selectionChrome: some View {
+    /// Unit rect of the visible artwork inside the layer's frame (starter stickers have empty margins).
+    private var visibleUnitRect: CGRect {
+        guard case .starter(let kind, _) = layer.kind else { return CGRect(x: 0, y: 0, width: 1, height: 1) }
+        // StickerView insets the shape by its outline (6/96 of the width) on each side.
+        let pad: CGFloat = 6.0 / 96.0, inner = 1 - 2 * pad, b = kind.visibleBounds
+        return CGRect(x: pad + b.minX * inner, y: pad + b.minY * inner, width: b.width * inner, height: b.height * inner)
+    }
+
+    /// Outline + four corner dots, fitted to the visible sticker. Rotation is two-finger, so no rotate handle.
+    private func selectionChrome(scale: CGFloat) -> some View {
         GeometryReader { g in
-            let r = CGRect(origin: .zero, size: g.size).insetBy(dx: -4, dy: -4)
+            let u = visibleUnitRect
+            let w = u.width * g.size.width * scale, h = u.height * g.size.height * scale
+            let cx = (u.midX - 0.5) * g.size.width * scale + g.size.width / 2
+            let cy = (u.midY - 0.5) * g.size.height * scale + g.size.height / 2
+            let r = CGRect(x: cx - w / 2, y: cy - h / 2, width: w, height: h).insetBy(dx: -6, dy: -6)
             ZStack(alignment: .topLeading) {
-                Rectangle().stroke(Theme.accentPink, lineWidth: 2).frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
+                Rectangle().stroke(Theme.accentPink, lineWidth: 1.5).frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
                 ForEach(0..<4, id: \.self) { i in
-                    Circle().fill(.white).overlay(Circle().stroke(Theme.accentPink, lineWidth: 2)).frame(width: 12, height: 12)
-                        .offset(x: (i % 2 == 0 ? r.minX : r.maxX) - 6, y: (i < 2 ? r.minY : r.maxY) - 6)
+                    Circle().fill(.white).overlay(Circle().stroke(Theme.accentPink, lineWidth: 1.5)).frame(width: 10, height: 10)
+                        .offset(x: (i % 2 == 0 ? r.minX : r.maxX) - 5, y: (i < 2 ? r.minY : r.maxY) - 5)
                 }
-                Circle().fill(Theme.accentPink).frame(width: 14, height: 14).offset(x: r.midX - 7, y: r.minY - 26)
             }
         }
         .allowsHitTesting(false)
     }
 
-    private var editGesture: some Gesture {
-        let dragG = DragGesture(minimumDistance: 2)
+    private var dragGesture: some Gesture {
+        DragGesture(minimumDistance: 2)
             .updating($drag) { v, state, _ in state = v.translation }
+            .onChanged { _ in
+                if selection?.wrappedValue != layer.id { selection?.wrappedValue = layer.id }
+                if isDragging?.wrappedValue == false { isDragging?.wrappedValue = true }
+            }
             .onEnded { v in
+                isDragging?.wrappedValue = false
                 update { l in
                     l.center.x = min(1, max(0, l.center.x + v.translation.width / canvasSize.width))
                     l.center.y = min(1, max(0, l.center.y + v.translation.height / canvasSize.height))
                 }
             }
-        let pinchG = MagnifyGesture()
+    }
+
+    private var pinchGesture: some Gesture {
+        MagnifyGesture()
             .updating($pinch) { v, state, _ in state = v.magnification }
             .onEnded { v in update { $0.scale = min(4, max(0.3, $0.scale * v.magnification)) } }
-        let rotateG = RotateGesture()
+    }
+
+    private var rotateGesture: some Gesture {
+        RotateGesture()
             .updating($twist) { v, state, _ in state = v.rotation }
             .onEnded { v in update { $0.rotationDegrees += v.rotation.degrees } }
-        return dragG.simultaneously(with: pinchG.simultaneously(with: rotateG))
     }
 
     private func update(_ change: (inout CanvasLayer) -> Void) {
         guard let i = model.board.layers.firstIndex(where: { $0.id == layer.id }) else { return }
         selection?.wrappedValue = layer.id
         change(&model.board.layers[i])
-    }
-
-    private var accessibilityName: String {
-        switch layer.kind {
-        case .starter(let k, _): "\(k.rawValue) sticker"
-        case .collected: "Daily Snap sticker"
-        case .word(let t): "Word: \(t)"
-        case .tape: "Washi tape"
-        case .photo(_, let c): "Photo frame, \(c)"
-        }
     }
 }
